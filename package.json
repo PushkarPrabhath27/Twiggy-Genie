@@ -17,7 +17,7 @@
     "db:seed": "node scripts/db-seed.mjs",
     "test:integration": "pnpm --filter @twiggy/server test:integration",
     "test:mcp": "pnpm --filter @twiggy/server test:mcp",
-    "test:e2e": "pnpm --filter @twiggy/web test:e2e",
+    "test:e2e": "playwright test",
     "eval:official": "node scripts/eval-official.mjs",
     "eval:regression": "node scripts/eval-regression.mjs"
   },

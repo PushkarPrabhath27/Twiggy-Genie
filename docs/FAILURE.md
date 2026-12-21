@@ -8,4 +8,4 @@ Root cause: placement compared a freshly built JavaScript object with a snapshot
 
 Correction: `snapshotFingerprint` canonicalizes object keys recursively before hashing. Array order, dish ID, quantity, price, total, ETA and blockers remain bound. `apps/server/test/snapshot.test.mjs` proves key order has no effect and an equal-name, equal-price swap from D0601 to D0604 changes the fingerprint.
 
-Local regression: 2/2 snapshot tests passed. The hosted purchase smoke needs rerun on the corrected commit before the fix is marked verified against PostgreSQL.
+Local regression: 2/2 snapshot tests passed. Hosted workflow run `50880045360` on commit `5eddfc1` passed the complete PostgreSQL smoke after the fix, including placement, replay denial and cross-user order denial. The corrected checkout path is verified for that flow.

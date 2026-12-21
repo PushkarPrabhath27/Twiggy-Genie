@@ -11,7 +11,8 @@ from pathlib import Path
 
 EXPECTED_SHA256 = "c05d33d4d9099778d618b759b38c6c995690047e83b50cb12ba56ad35ce5c68f"
 EXPECTED_MEMBERS = {
-    "README.md", "restaurants.json", "restaurants.csv", "dishes.json", "dishes.csv", "intents.json"
+    f"twiggy_genie_v1/{name}" for name in
+    ("README.md", "restaurants.json", "restaurants.csv", "dishes.json", "dishes.csv", "intents.json")
 }
 REQUIRED_CITIES = {"Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"}
 
@@ -36,9 +37,11 @@ def main() -> None:
     path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("1797832421911-twiggy_genie_v1.zip")
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     with zipfile.ZipFile(path) as archive:
-        names = {Path(name).name for name in archive.namelist() if not name.endswith("/")}
+        names = {name for name in archive.namelist() if not name.endswith("/")}
         if names != EXPECTED_MEMBERS:
             fail(f"archive member mismatch: {sorted(names ^ EXPECTED_MEMBERS)}")
+        if any(info.file_size > 20 * 1024 * 1024 for info in archive.infolist()):
+            fail("archive member exceeds size limit")
         restaurants = load_json(archive, "restaurants.json")
         dishes = load_json(archive, "dishes.json")
         intents = load_json(archive, "intents.json")

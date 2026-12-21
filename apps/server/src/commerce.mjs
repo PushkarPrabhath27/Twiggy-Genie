@@ -178,13 +178,15 @@ export function createCommerce(pool) {
     if (typeof confirmation_id !== "string" || confirmation_id.length < 20) throw error("INVALID_CONFIRMATION", "A valid confirmation is required.");
     return transaction(async (db) => {
       const hash = digest(confirmation_id).toString("hex");
+      const lookup = await db.query("SELECT cart_id FROM previews WHERE user_id=$1 AND snapshot->>'token_hash'=$2", [userId, hash]);
+      if (!lookup.rows[0]) throw error("INVALID_CONFIRMATION", "Confirmation unavailable.");
+      const cart = await currentCart(userId, db, true);
       const found = await db.query("SELECT * FROM previews WHERE user_id=$1 AND snapshot->>'token_hash'=$2 FOR UPDATE", [userId, hash]);
       const preview = found.rows[0];
       if (!preview) throw error("INVALID_CONFIRMATION", "Confirmation unavailable.");
       if (preview.consumed_at) throw error("CONFIRMATION_USED", "Confirmation already used.");
       if (new Date(preview.expires_at).getTime() <= Date.now()) throw error("PREVIEW_EXPIRED", "Preview expired.");
       const userProfile = await profile(userId, db);
-      const cart = await currentCart(userId, db, true);
       if (cart.id !== preview.cart_id || cart.version !== preview.cart_version || userProfile.version !== preview.snapshot.profile_version) throw error("CART_CHANGED", "Cart or profile changed. Preview again.");
       const current = assessCart(userProfile, cart, await linesFor(cart.id, userProfile, db));
       const displayed = { cart_version: preview.snapshot.cart_version, lines: preview.snapshot.lines, total_inr: preview.snapshot.total_inr, eta_minutes: preview.snapshot.eta_minutes, blockers: preview.snapshot.blockers };

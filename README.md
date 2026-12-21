@@ -1,6 +1,10 @@
 # Twiggy Genie
 
-Twiggy Genie is an in-progress simulated Indian food ordering assistant. The source archive audit, pure policy checks, local MCP HTTP discovery test, and production web build currently pass. A complete purchase flow, live PostgreSQL migration/seed, official evaluation, and deployment are **not yet verified**. There is no live demo URL or public MCP endpoint yet.
+Twiggy Genie is an in-progress simulated Indian food ordering assistant. The source archive audit, pure policy checks, local MCP HTTP discovery test, hosted PostgreSQL seed and one purchase flow, and production web build currently pass. Full transaction coverage, official evaluation, and deployment are **not yet verified**. There is no live demo URL or public MCP endpoint yet.
+
+The first hosted PostgreSQL flow is verified: a Bengaluru veg profile added D2114, previewed ₹272, placed once, rejected replay, and denied another user's order lookup. [CI evidence](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50880045360) and [failure analysis](docs/FAILURE.md) show the test and a checkout bug corrected along the way.
+
+![Inspected mobile onboarding](docs/screenshots/empty-mobile.png)
 
 See [build status](docs/BUILD_STATUS.md) and [test results](docs/TEST_RESULTS.md) for current evidence and blockers.
 

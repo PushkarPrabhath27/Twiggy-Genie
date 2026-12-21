@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { createHash } from "node:crypto";
+import pg from "pg";
 
 const port = 3100;
 const base = `http://127.0.0.1:${port}`;
@@ -64,7 +66,23 @@ try {
   assert.equal(owned.value.total_inr, 272);
   const foreign = await call(`/api/orders/${placed.value.order_id}`, { token: second.value.token });
   assert.equal(foreign.status, 404);
-  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "replay denial", "order ownership"] }) + "\n");
+  const concurrentUser = await call("/api/eval/token", { method: "POST", body: { diet: "veg", allergens: [], city: "Bengaluru", budget: 500 } });
+  assert.equal(concurrentUser.status, 200);
+  const concurrentToken = concurrentUser.value.token;
+  assert.equal((await call("/api/cart", { token: concurrentToken, method: "POST", body: { dish_id: "D2114" } })).status, 200);
+  const competingPreview = await call("/api/orders/preview", { token: concurrentToken, method: "POST", body: {} });
+  assert.equal(competingPreview.status, 200);
+  const attempts = await Promise.all(Array.from({ length: 20 }, () => call("/api/orders", { token: concurrentToken, method: "POST", body: { confirmation_id: competingPreview.value.confirmation_id } })));
+  assert.equal(attempts.filter((attempt) => attempt.status === 200).length, 1);
+  assert.equal(attempts.filter((attempt) => attempt.status === 400).length, 19);
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    const tokenHash = createHash("sha256").update(concurrentToken).digest();
+    const count = await db.query("SELECT count(*)::int AS n FROM orders WHERE user_id=(SELECT user_id FROM api_tokens WHERE token_hash=$1)", [tokenHash]);
+    assert.equal(count.rows[0].n, 1);
+  } finally { await db.end(); }
+  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "replay denial", "order ownership", "20-way single placement"] }) + "\n");
 } finally {
   server.kill("SIGTERM");
   if (server.exitCode === null) await Promise.race([once(server, "exit"), new Promise((resolve) => setTimeout(resolve, 2000))]);

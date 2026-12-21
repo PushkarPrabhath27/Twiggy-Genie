@@ -23,7 +23,7 @@ function App() {
   async function startSession(event) {
     event.preventDefault(); setError(''); setBusy(true);
     try {
-      const created = await fetch(`${API}/api/eval/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ diet: form.diet, allergens: form.allergens.split(',').map(x => x.trim()).filter(Boolean), city: form.city, budget: Number(form.budget) }) });
+      const created = await fetch(`${API}/api/eval/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ diet: form.diet, allergens: form.allergens.split(',').map(x => x.trim()).filter(Boolean), city: form.city, ...(form.budget.trim() ? { budget: Number(form.budget) } : {}) }) });
       const data = await created.json(); if (!created.ok || !data.token) throw new Error(data.message || `Profile could not be created (${created.status})`);
       setToken(data.token);
       const headers = { Authorization: `Bearer ${data.token}` };
