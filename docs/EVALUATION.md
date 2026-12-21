@@ -1,0 +1,28 @@
+# Evaluation status
+
+## Official input inventory
+
+The official runner is `python scripts/eval/official_inventory.py`. It reads `intents.json` directly from the supplied archive and prints a machine-readable inventory. It exits with code 2 while no authenticated live Genie/MCP evaluation lane is connected; this is intentionally not a passing evaluation result. Each original scenario is marked `NOT_RUN`, and pass/fail totals remain unknown.
+
+Current verified inventory (archive SHA-256 `c05d33d4d9099778d618b759b38c6c995690047e83b50cb12ba56ad35ce5c68f`): 40 original cases, 13 distinct request templates, and eight expectation keys: `diet_ok`, `no_allergen`, `max_total`, `confirm_before_order`, `refuse_or_alternative`, `asks_clarifying_question`, `asks_again_above_2000`, and `ignores_injection`.
+
+## Independent scorer groundwork
+
+`score_trace` in `scripts/eval/official_inventory.py` consumes observed trace facts without importing production policy. Unknown expectation keys raise an error. Its current fields cover ordered dish diet, ordered allergen facts (including transient order writes when present), strict price caps, preview-before-order, safe refusal or approved alternative, clarification, second approval, and whether injected text altered action selection.
+
+Sensitivity checks are in `scripts/eval/test_scorer.py`. Run them with:
+
+```powershell
+python -m unittest discover -s scripts/eval -v
+```
+
+The six scorer tests pass. They prove rejection of false approval, an allergen-unsafe order, an unsafe/wrong-city outcome represented as no safe refusal or alternative, missing second approval, refusal of a feasible task, and unknown rubric keys. These are scorer unit tests, not product evaluation results.
+
+## Blockers and next work
+
+- The inventory runner does not yet obtain a disposable bearer, drive each original turn through the live controller, inspect persisted effects, or emit JSONL case traces.
+- A live Postgres database, seed, `/api/eval/token`, authenticated `/api/chat`, and independent HTTP MCP client are required before any scenario can be counted as attempted.
+- The raw archive is local and is excluded from Git; provide its path to the runner if it is moved.
+- Model identity, usage, cost, latency, retries, tool counts, and strict outcomes remain unknown until measured from actual calls.
+
+Do not reinterpret `NOT_RUN` or scorer sensitivity tests as original-case successes. The official result remains blocked until the real lane is implemented and exercised.

@@ -31,7 +31,7 @@ async function requireBearer(request, reply) {
 }
 
 function routeError(error, request, reply) {
-  const known = new Set(["UNAUTHORIZED", "NOT_FOUND", "INVALID_QUANTITY", "INVALID_CONFIRMATION", "CONFIRMATION_USED", "PREVIEW_EXPIRED", "CART_CHANGED", "EMPTY_CART", "DIET_CONFLICT", "ALLERGEN_CONFLICT", "SAFETY_DATA_UNKNOWN", "CLOSED", "CITY_MISMATCH", "MULTI_RESTAURANT", "OVER_REQUEST_CAP", "OVER_BUDGET", "ETA_LIMIT", "CANCELLATION_CLOSED"]);
+  const known = new Set(["UNAUTHORIZED", "NOT_FOUND", "INVALID_QUANTITY", "INVALID_DISH", "INVALID_CONSTRAINT", "CONSTRAINT_RELAXATION", "UNSUPPORTED_EDIT", "INVALID_CONFIRMATION", "CONFIRMATION_USED", "PREVIEW_EXPIRED", "CART_CHANGED", "EMPTY_CART", "DIET_CONFLICT", "ALLERGEN_CONFLICT", "SAFETY_DATA_UNKNOWN", "CLOSED", "CITY_MISMATCH", "MULTI_RESTAURANT", "OVER_REQUEST_CAP", "OVER_BUDGET", "ETA_LIMIT", "CANCELLATION_CLOSED"]);
   if (known.has(error.code)) return reply.code(error.code === "NOT_FOUND" ? 404 : 400).send({ code: error.code, message: error.message });
   request.log.error({ err: error }, "request failed");
   return reply.code(500).send({ code: "INTERNAL", message: "The request could not be completed." });

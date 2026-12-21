@@ -11,6 +11,7 @@ const ALLERGEN_ALIASES = new Map([
   ["milk", "dairy"], ["lactose", "dairy"], ["wheat", "gluten"], ["soya", "soy"], ["eggs", "egg"],
   ["prawns", "shellfish"], ["shrimp", "shellfish"],
 ]);
+const KNOWN_ALLERGENS = new Set(["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"]);
 
 export function normalizeAllergen(input) {
   const raw = String(input).trim().toLowerCase().replaceAll("-", " ").replaceAll("_", " ");
@@ -40,6 +41,7 @@ export function evaluateDish(profile, dish, restaurant, request = {}) {
   if (!Array.isArray(dish.allergens) || dish.allergens.some((tag) => typeof tag !== "string")) reasons.push("SAFETY_DATA_UNKNOWN");
   const exclusions = normalizeAllergens([...(profile.allergens ?? []), ...(request.allergens ?? [])]);
   const listed = new Set((Array.isArray(dish.allergens) ? dish.allergens : []).map(normalizeAllergen));
+  if ([...exclusions, ...listed].some((tag) => !KNOWN_ALLERGENS.has(tag))) reasons.push("SAFETY_DATA_UNKNOWN");
   if ([...exclusions].some((allergen) => listed.has(allergen))) reasons.push("ALLERGEN_CONFLICT");
   if (dish.veg_type === "egg" && exclusions.has("egg")) reasons.push("ALLERGEN_CONFLICT");
   if (request.max_spice_level !== undefined && (dish.spice_level == null || dish.spice_level > request.max_spice_level)) reasons.push("SPICE_LIMIT");

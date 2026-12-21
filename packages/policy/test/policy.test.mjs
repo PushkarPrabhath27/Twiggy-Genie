@@ -21,6 +21,8 @@ test("rejects closed, unknown-safety and unsafe egg dishes", () => {
   assert.equal(evaluateDish(profile, dish, { ...restaurant, is_open: false }).reason_codes.includes("CLOSED"), true);
   assert.equal(evaluateDish(profile, { ...dish, allergens: null }, restaurant).reason_codes.includes("SAFETY_DATA_UNKNOWN"), true);
   assert.equal(evaluateDish({ diet: "eggetarian", allergens: ["egg"] }, { ...dish, veg_type: "egg" }, restaurant).eligible, false);
+  assert.equal(evaluateDish({ diet: "veg", allergens: ["sesame"] }, dish, restaurant).reason_codes.includes("SAFETY_DATA_UNKNOWN"), true);
+  assert.equal(evaluateDish(profile, { ...dish, veg_type: "egg" }, restaurant, { diet: "nonveg" }).reason_codes.includes("DIET_CONFLICT"), true);
 });
 
 test("quotes the full cart and computes one travel leg for parallel prep", () => {

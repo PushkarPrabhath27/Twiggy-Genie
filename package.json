@@ -12,6 +12,7 @@
     "check": "pnpm -r check",
     "test": "pnpm -r test",
     "data:audit": "python scripts/audit_data.py",
+    "data:fetch": "python scripts/fetch_data.py",
     "db:migrate": "node scripts/db-migrate.mjs",
     "db:seed": "node scripts/db-seed.mjs",
     "test:integration": "pnpm --filter @twiggy/server test:integration",

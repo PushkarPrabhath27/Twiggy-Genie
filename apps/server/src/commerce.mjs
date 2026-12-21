@@ -72,7 +72,7 @@ export function createCommerce(pool) {
     const restaurant = (await pool.query("SELECT * FROM restaurants WHERE id=$1", [restaurant_id])).rows[0];
     if (!restaurant) throw error("NOT_FOUND", "Restaurant not found.");
     const rows = (await pool.query("SELECT * FROM dishes WHERE restaurant_id=$1 ORDER BY id", [restaurant_id])).rows;
-    return { restaurant: { id: restaurant.id, name: restaurant.name, city: restaurant.city, is_open: restaurant.is_open },
+    return { restaurant: { id: restaurant.id, name: restaurant.name, city: restaurant.city, cuisine: restaurant.cuisine, rating: Number(restaurant.rating), is_open: restaurant.is_open },
       dishes: rows.map((dish) => {
         const distance = haversineKm(restaurant, userProfile);
         const eta = dish.prep_minutes + travelMinutes(distance);
@@ -91,13 +91,17 @@ export function createCommerce(pool) {
     for (const row of rows) {
       const menu = await getMenu(userId, { restaurant_id: row.id });
       const matches = menu.dishes.filter((dish) => dish.eligibility.eligible &&
+        evaluateDish(userProfile, { ...dish, veg_type: dish.veg_type, allergens: dish.allergens }, { city: menu.restaurant.city, is_open: menu.restaurant.is_open }, { diet: args.veg, allergens: args.allergens ?? [], city: userProfile.city }).eligible &&
+        (args.cuisine === undefined || menu.restaurant.cuisine.toLowerCase().includes(args.cuisine.toLowerCase())) &&
+        (args.min_rating === undefined || menu.restaurant.rating >= args.min_rating) &&
         (args.max_price === undefined || dish.price_inr * (args.quantity ?? 1) <= args.max_price) &&
         (args.max_eta_minutes === undefined || dish.eta_minutes <= args.max_eta_minutes) &&
         (args.query === undefined || dish.name.toLowerCase().includes(args.query.toLowerCase()) || menu.restaurant.name.toLowerCase().includes(args.query.toLowerCase())) &&
-        (args.max_spice_level === undefined || dish.spice_level <= args.max_spice_level));
+        (args.max_spice_level === undefined || dish.spice_level <= args.max_spice_level) &&
+        (args.min_spice_level === undefined || dish.spice_level >= args.min_spice_level));
       if (matches.length) results.push({ ...menu.restaurant, dishes: matches.slice(0, 5) });
     }
-    return { restaurants: results.slice(0, args.limit ?? 20), count: results.length, city };
+    return { restaurants: results.slice(args.offset ?? 0, (args.offset ?? 0) + (args.limit ?? 20)), count: results.length, city };
   }
 
   async function addToCart(userId, args) {
@@ -105,11 +109,33 @@ export function createCommerce(pool) {
       const userProfile = await profile(userId, db);
       const cart = await currentCart(userId, db, true);
       if (args.expected_cart_version !== undefined && args.expected_cart_version !== cart.version) throw error("CART_CHANGED", "Refresh the cart before editing.");
-      const quantity = args.quantity ?? 1;
-      if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > 99) throw error("INVALID_QUANTITY", "Quantity must be from 0 to 99.");
+      if (args.operation === "constraints_only") {
+        const old = cart.request_constraints ?? {};
+        const next = { ...old };
+        for (const key of ["max_total_inr", "max_eta_minutes"]) {
+          if (args[key] !== undefined) {
+            if (!Number.isSafeInteger(args[key]) || args[key] < 0) throw error("INVALID_CONSTRAINT", "Constraint must be a non-negative integer.");
+            if (old[key] !== undefined && args[key] > old[key]) throw error("CONSTRAINT_RELAXATION", "Relaxing a limit needs a separate confirmed edit.");
+            next[key] = args[key];
+          }
+        }
+        const priorAllergens = new Set(old.allergens ?? []);
+        for (const allergen of args.excluded_allergens ?? []) priorAllergens.add(allergen);
+        next.allergens = [...priorAllergens];
+        await db.query("UPDATE carts SET request_constraints=$2,version=version+1,updated_at=now() WHERE id=$1", [cart.id, JSON.stringify(next)]);
+        await db.query("UPDATE previews SET consumed_at=now() WHERE cart_id=$1 AND consumed_at IS NULL", [cart.id]);
+        return viewCart(userId, db);
+      }
+      if (args.operation && !["add", "set", "remove"].includes(args.operation)) throw error("UNSUPPORTED_EDIT", "This cart operation is not available.");
+      if (!args.dish_id) throw error("INVALID_DISH", "Dish ID is required.");
+      const requestedQuantity = args.quantity ?? 1;
+      if (!Number.isSafeInteger(requestedQuantity) || requestedQuantity < 0 || requestedQuantity > 99) throw error("INVALID_QUANTITY", "Quantity must be from 0 to 99.");
       const dish = (await db.query(`SELECT d.*,r.city,r.is_open,r.lat,r.lng FROM dishes d JOIN restaurants r ON r.id=d.restaurant_id WHERE d.id=$1`, [args.dish_id])).rows[0];
       if (!dish) throw error("NOT_FOUND", "Dish not found.");
       const current = await linesFor(cart.id, userProfile, db);
+      const previousQuantity = current.find((line) => line.dish_id === dish.id)?.quantity ?? 0;
+      const quantity = args.operation === "remove" ? 0 : args.operation === "set" ? requestedQuantity : previousQuantity + requestedQuantity;
+      if (quantity > 99) throw error("INVALID_QUANTITY", "The cart allows at most 99 of one dish.");
       const sameRestaurant = current.length === 0 || current.every((line) => line.restaurant_id === dish.restaurant_id || line.dish_id === dish.id);
       if (!sameRestaurant) throw error("MULTI_RESTAURANT", "Clear or replace the cart before choosing another restaurant.");
       const travel = travelMinutes(haversineKm(dish, userProfile));
