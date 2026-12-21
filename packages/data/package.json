@@ -1,0 +1,6 @@
+{
+  "name": "@twiggy/data",
+  "private": true,
+  "type": "module",
+  "scripts": { "check": "python ../../scripts/audit_data.py", "build": "python -m py_compile ../../scripts/audit_data.py", "test": "python ../../scripts/audit_data.py" }
+}

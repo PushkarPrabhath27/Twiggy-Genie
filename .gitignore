@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+__pycache__/
+*.pyc
+playwright-report/
+test-results/
+# Dataset archive is supplied locally; do not publish source data until redistribution is verified.
+*.zip
+Twiggy-Genie-Codex-Portfolio.md

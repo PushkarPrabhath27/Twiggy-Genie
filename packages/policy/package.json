@@ -1,0 +1,6 @@
+{
+  "name": "@twiggy/policy",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node --check src/policy.mjs", "check": "node --check src/policy.mjs", "test": "node --test" }
+}

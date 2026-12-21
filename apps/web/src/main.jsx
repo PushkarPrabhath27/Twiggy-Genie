@@ -1,0 +1,62 @@
+import React, { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import './style.css';
+
+const API = import.meta.env.VITE_API_URL || '';
+function App() {
+  const [token, setToken] = useState('');
+  const [profile, setProfile] = useState(null);
+  const [cart, setCart] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [order, setOrder] = useState(null);
+  const [form, setForm] = useState({ city: 'Bengaluru', diet: 'veg', allergens: 'peanut', budget: '500' });
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [messages, setMessages] = useState([{ role: 'assistant', text: 'Namaste! Tell me what sounds good. I’ll check the menu against your preferences and show you why it fits.' }]);
+  const [error, setError] = useState('');
+  async function api(path, init = {}) {
+    const response = await fetch(`${API}${path}`, { ...init, headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init.headers } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || `${path} failed (${response.status})`);
+    return data;
+  }
+  async function startSession(event) {
+    event.preventDefault(); setError(''); setBusy(true);
+    try {
+      const created = await fetch(`${API}/api/eval/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ diet: form.diet, allergens: form.allergens.split(',').map(x => x.trim()).filter(Boolean), city: form.city, budget: Number(form.budget) }) });
+      const data = await created.json(); if (!created.ok || !data.token) throw new Error(data.message || `Profile could not be created (${created.status})`);
+      setToken(data.token);
+      const headers = { Authorization: `Bearer ${data.token}` };
+      const [p, c] = await Promise.all([fetch(`${API}/api/profile`, { headers }), fetch(`${API}/api/cart`, { headers })]);
+      if (!p.ok || !c.ok) throw new Error('Profile was created, but the session could not load. Please create a fresh profile.');
+      setProfile(await p.json()); setCart(await c.json());
+    } catch (e) { setError(e.message.includes('Failed to fetch') ? 'Can’t reach Twiggy Genie yet. Start the API and try again.' : e.message); }
+    finally { setBusy(false); }
+  }
+  async function refreshCart() { const next = await api('/api/cart'); setCart(next); setPreview(null); }
+  async function send(value = text) {
+    const input = value.trim(); if (!input || busy) return;
+    setMessages(m => [...m, { role: 'user', text: input }]); setText(''); setError(''); setBusy(true);
+    try {
+      if (!token) throw new Error('Create a demo profile before starting a conversation.');
+      const response = await fetch(`${API}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ text: input }) });
+      if (!response.ok) throw new Error(`Genie is unavailable (${response.status}). Your cart has not changed.`);
+      const data = await response.json();
+      setMessages(m => [...m, { role: 'assistant', text: data.reply ?? data.text ?? data.message ?? 'I checked the request.', evidence: data.evidence, action: data.action }]);
+      if (data.cart) setCart(data.cart); if (data.preview) setPreview(data.preview); if (data.order) setOrder(data.order);
+      else await refreshCart();
+    } catch (e) { setError(e.message.includes('Failed to fetch') ? 'Can’t reach Twiggy Genie yet. Check that the local API is running, then try again.' : e.message); }
+    finally { setBusy(false); }
+  }
+  return <main className="shell">
+    <header><div className="brand"><span className="mark">t.</span><span><b>twiggy genie</b><small>your thoughtful food companion</small></span></div>{profile&&<button className="location" aria-label="Delivery location">⌖ &nbsp; {profile.city || form.city} <span>⌄</span></button>}<button className="profile" aria-label={profile?'Profile':'Guest'}>{profile?'P':'·'}</button></header>
+    {!profile&&<form className="onboarding" onSubmit={startSession}><span className="eyebrow">LET’S MAKE THIS YOURS</span><h2>A few details, then we’ll find your meal.</h2><div className="fields"><label>City<select value={form.city} onChange={e=>setForm({...form,city:e.target.value})}>{['Bengaluru','Mumbai','Delhi','Hyderabad','Chennai','Pune'].map(c=><option key={c}>{c}</option>)}</select></label><label>Diet<select value={form.diet} onChange={e=>setForm({...form,diet:e.target.value})}>{['veg','jain','eggetarian','nonveg'].map(c=><option key={c} value={c}>{c[0].toUpperCase()+c.slice(1)}</option>)}</select></label><label>Allergies <small>(comma separated; blank means none)</small><input value={form.allergens} onChange={e=>setForm({...form,allergens:e.target.value})}/></label><label>Budget <small>(₹)</small><input inputMode="numeric" value={form.budget} onChange={e=>setForm({...form,budget:e.target.value})}/></label></div><button className="start" disabled={busy}>Create a demo profile</button><small>Simulated ordering only. No payment or delivery.</small></form>}
+    <div className="layout"><section className="conversation" aria-label="Genie conversation"><div className="heading"><span className="eyebrow">A LITTLE HELP WITH LUNCH</span><h1>What are you<br/><em>in the mood for?</em></h1><p>Tell me what matters. I’ll find a meal that fits.</p></div>
+      <div className="chips" aria-label="Try a suggestion">{['Spicy, under ₹300','Something Jain','Show me quick meals'].map(x=><button key={x} onClick={()=>send(x)}>{x} <span>↗</span></button>)}</div>
+      <div className="messages" aria-live="polite">{messages.map((m,i)=><article key={i} className={`message ${m.role}`}><span className="avatar">{m.role==='assistant'?'t':'P'}</span><div><div className="bubble">{m.text}</div>{m.evidence&&<div className="evidence"><b>Why this fits</b><span>{m.evidence}</span></div>}</div></article>)}{busy&&<div className="thinking">Checking menus <i>···</i></div>}</div>
+      {error&&<p role="alert" className="error">{error}</p>}
+      <form className="composer" onSubmit={e=>{e.preventDefault();send();}}><label className="sr-only" htmlFor="prompt">Tell Genie what you’d like</label><input id="prompt" value={text} onChange={e=>setText(e.target.value)} placeholder="Tell me what you’re craving…"/><button aria-label="Send message" disabled={busy||!text.trim()}>↑</button></form><p className="footnote">Simulated ordering · no payments or deliveries</p>
+    </section><aside className="order"><div className="order-top"><span className="eyebrow">YOUR ORDER</span><span className="count">{cart?.lines?.length || 0}</span></div>{cart?.lines?.length ? <><div className="cart-lines">{cart.lines.map(line=><div className="cart-line" key={line.dish_id}><div><b>{line.name || line.dish_id}</b><small>{line.restaurant_name || ''} · Qty {line.quantity}</small></div><strong>₹{line.price_inr * line.quantity}</strong></div>)}</div><div className="cart-total"><b>Total</b><b>₹{cart.total_inr}</b><small>ETA {cart.eta_minutes} min</small></div>{cart.blockers?.length>0&&<p role="alert" className="error">{cart.blockers.join(', ')}</p>}<button className="checkout active" disabled={!token||busy} onClick={async()=>{try{setPreview(await api('/api/orders/preview',{method:'POST',body:JSON.stringify({})}));}catch(e){setError(e.message);}}}>Preview order <span>₹{cart.total_inr}</span></button>{preview&&<div className="preview"><b>Review before you approve</b><small>Expires {new Date(preview.expires_at).toLocaleTimeString()}</small><button className="checkout active" onClick={async()=>{try{const result=await api('/api/orders',{method:'POST',body:JSON.stringify({confirmation_id:preview.confirmation_id})});if(result.code==='SECOND_CONFIRMATION_REQUIRED'){setPreview(result);return;}setOrder(result);setPreview(null);await refreshCart();}catch(e){setError(e.message);}}}>Place order · ₹{preview.total_inr}</button></div>}</>:<><div className="empty-art">✳</div><h2>A good meal starts<br/>with a good question.</h2><p>Your picks will gather here. I’ll keep an eye on the details.</p><div className="promise"><span>✦</span><div><b>Made to fit you</b><small>Your preferences stay in view.</small></div></div></>}{order&&<div className="tracking"><b>Order {order.order_id}</b><small>Status: {order.status}</small><button onClick={async()=>{try{setOrder(await api(`/api/orders/${order.order_id}`));}catch(e){setError(e.message);}}}>Refresh tracking</button><button onClick={async()=>{try{setOrder(await api(`/api/orders/${order.order_id}/cancel`,{method:'POST',body:JSON.stringify({})}));}catch(e){setError(e.message);}}}>Cancel order</button></div>}<small className="tiny">No fees added · simulated checkout</small></aside></div>
+  </main>
+}
+createRoot(document.getElementById('root')).render(<App/>);

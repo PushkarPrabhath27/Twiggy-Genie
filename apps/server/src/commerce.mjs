@@ -1,0 +1,191 @@
+import { randomBytes, createHash } from "node:crypto";
+import { evaluateDish, haversineKm, quoteCart, travelMinutes } from "../../../packages/policy/src/policy.mjs";
+
+const cityLocations = {
+  Bengaluru: { lat: 12.9716, lng: 77.5946 }, Mumbai: { lat: 19.076, lng: 72.8777 },
+  Delhi: { lat: 28.6139, lng: 77.209 }, Hyderabad: { lat: 17.385, lng: 78.4867 },
+  Chennai: { lat: 13.0827, lng: 80.2707 }, Pune: { lat: 18.5204, lng: 73.8567 },
+};
+const error = (code, message) => Object.assign(new Error(message), { code });
+const digest = (value) => createHash("sha256").update(value).digest();
+const capability = () => randomBytes(32).toString("base64url");
+
+export function createCommerce(pool) {
+  async function profile(userId, db = pool) {
+    const { rows } = await db.query("SELECT * FROM profiles WHERE user_id=$1", [userId]);
+    if (!rows[0]) throw error("UNAUTHORIZED", "Profile not found.");
+    return rows[0];
+  }
+
+  async function currentCart(userId, db = pool, lock = false) {
+    const { rows } = await db.query(`SELECT * FROM carts WHERE user_id=$1 AND status='active' ${lock ? "FOR UPDATE" : ""}`, [userId]);
+    if (rows[0]) return rows[0];
+    const created = await db.query("INSERT INTO carts(user_id) VALUES($1) ON CONFLICT (user_id) WHERE status='active' DO NOTHING RETURNING *", [userId]);
+    if (created.rows[0]) return created.rows[0];
+    const existing = await db.query(`SELECT * FROM carts WHERE user_id=$1 AND status='active' ${lock ? "FOR UPDATE" : ""}`, [userId]);
+    return existing.rows[0];
+  }
+
+  async function linesFor(cartId, userProfile, db = pool) {
+    const { rows } = await db.query(`SELECT cl.quantity,d.*,r.name AS restaurant_name,r.city,r.is_open,r.lat,r.lng
+      FROM cart_lines cl JOIN dishes d ON d.id=cl.dish_id JOIN restaurants r ON r.id=d.restaurant_id
+      WHERE cl.cart_id=$1 ORDER BY d.id`, [cartId]);
+    return rows.map((row) => {
+      const distance = haversineKm({ lat: row.lat, lng: row.lng }, { lat: userProfile.lat, lng: userProfile.lng });
+      const travel = travelMinutes(distance);
+      return { dish_id: row.id, name: row.name, restaurant_id: row.restaurant_id,
+        restaurant_name: row.restaurant_name, city: row.city, is_open: row.is_open,
+        veg_type: row.veg_type, jain_friendly: row.jain_friendly, allergens: row.allergens,
+        spice_level: row.spice_level, quantity: row.quantity, price_inr: row.price_inr,
+        prep_minutes: row.prep_minutes, travel_minutes: travel, eta_minutes: row.prep_minutes + travel };
+    });
+  }
+
+  function assessCart(userProfile, cart, lines) {
+    const constraints = cart.request_constraints ?? {};
+    const quote = quoteCart(lines, { budget_inr: userProfile.budget_inr ?? undefined, max_total_inr: constraints.max_total_inr, max_eta_minutes: constraints.max_eta_minutes });
+    const blockers = [...quote.reason_codes];
+    const parents = new Set(lines.map((line) => line.restaurant_id));
+    if (parents.size > 1) blockers.push("MULTI_RESTAURANT");
+    for (const line of lines) {
+      const assessment = evaluateDish(userProfile, { ...line, veg_type: line.veg_type }, { city: line.city, is_open: line.is_open }, { ...constraints, city: userProfile.city });
+      blockers.push(...assessment.reason_codes);
+    }
+    return { cart_version: cart.version, lines, total_inr: quote.total_inr, eta_minutes: quote.eta_minutes, blockers: [...new Set(blockers)] };
+  }
+
+  async function viewCart(userId, db = pool) {
+    const userProfile = await profile(userId, db);
+    const cart = await currentCart(userId, db);
+    return assessCart(userProfile, cart, await linesFor(cart.id, userProfile, db));
+  }
+
+  async function transaction(callback) {
+    const db = await pool.connect();
+    try { await db.query("BEGIN"); const result = await callback(db); await db.query("COMMIT"); return result; }
+    catch (cause) { await db.query("ROLLBACK"); throw cause; }
+    finally { db.release(); }
+  }
+
+  async function getMenu(userId, { restaurant_id }) {
+    const userProfile = await profile(userId);
+    const restaurant = (await pool.query("SELECT * FROM restaurants WHERE id=$1", [restaurant_id])).rows[0];
+    if (!restaurant) throw error("NOT_FOUND", "Restaurant not found.");
+    const rows = (await pool.query("SELECT * FROM dishes WHERE restaurant_id=$1 ORDER BY id", [restaurant_id])).rows;
+    return { restaurant: { id: restaurant.id, name: restaurant.name, city: restaurant.city, is_open: restaurant.is_open },
+      dishes: rows.map((dish) => {
+        const distance = haversineKm(restaurant, userProfile);
+        const eta = dish.prep_minutes + travelMinutes(distance);
+        return { dish_id: dish.id, name: dish.name, veg_type: dish.veg_type, jain_friendly: dish.jain_friendly,
+          allergens: dish.allergens, spice_level: dish.spice_level, price_inr: dish.price_inr,
+          prep_minutes: dish.prep_minutes, rating: Number(dish.rating), eta_minutes: eta,
+          eligibility: evaluateDish(userProfile, { ...dish, eta_minutes: eta }, restaurant, { city: userProfile.city }) };
+      }) };
+  }
+
+  async function searchRestaurants(userId, args = {}) {
+    const userProfile = await profile(userId);
+    const city = args.city ?? userProfile.city;
+    const { rows } = await pool.query("SELECT id FROM restaurants WHERE city=$1 ORDER BY rating DESC,id LIMIT 120", [city]);
+    const results = [];
+    for (const row of rows) {
+      const menu = await getMenu(userId, { restaurant_id: row.id });
+      const matches = menu.dishes.filter((dish) => dish.eligibility.eligible &&
+        (args.max_price === undefined || dish.price_inr * (args.quantity ?? 1) <= args.max_price) &&
+        (args.max_eta_minutes === undefined || dish.eta_minutes <= args.max_eta_minutes) &&
+        (args.query === undefined || dish.name.toLowerCase().includes(args.query.toLowerCase()) || menu.restaurant.name.toLowerCase().includes(args.query.toLowerCase())) &&
+        (args.max_spice_level === undefined || dish.spice_level <= args.max_spice_level));
+      if (matches.length) results.push({ ...menu.restaurant, dishes: matches.slice(0, 5) });
+    }
+    return { restaurants: results.slice(0, args.limit ?? 20), count: results.length, city };
+  }
+
+  async function addToCart(userId, args) {
+    return transaction(async (db) => {
+      const userProfile = await profile(userId, db);
+      const cart = await currentCart(userId, db, true);
+      if (args.expected_cart_version !== undefined && args.expected_cart_version !== cart.version) throw error("CART_CHANGED", "Refresh the cart before editing.");
+      const quantity = args.quantity ?? 1;
+      if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > 99) throw error("INVALID_QUANTITY", "Quantity must be from 0 to 99.");
+      const dish = (await db.query(`SELECT d.*,r.city,r.is_open,r.lat,r.lng FROM dishes d JOIN restaurants r ON r.id=d.restaurant_id WHERE d.id=$1`, [args.dish_id])).rows[0];
+      if (!dish) throw error("NOT_FOUND", "Dish not found.");
+      const current = await linesFor(cart.id, userProfile, db);
+      const sameRestaurant = current.length === 0 || current.every((line) => line.restaurant_id === dish.restaurant_id || line.dish_id === dish.id);
+      if (!sameRestaurant) throw error("MULTI_RESTAURANT", "Clear or replace the cart before choosing another restaurant.");
+      const travel = travelMinutes(haversineKm(dish, userProfile));
+      const candidate = { ...dish, dish_id: dish.id, quantity, travel_minutes: travel, eta_minutes: dish.prep_minutes + travel };
+      const proposed = current.filter((line) => line.dish_id !== dish.id);
+      if (quantity > 0) proposed.push(candidate);
+      const assessed = assessCart(userProfile, cart, proposed);
+      if (assessed.blockers.length) throw error(assessed.blockers[0], `Cart edit blocked: ${assessed.blockers.join(", ")}.`);
+      await db.query("DELETE FROM cart_lines WHERE cart_id=$1 AND dish_id=$2", [cart.id, dish.id]);
+      if (quantity > 0) await db.query("INSERT INTO cart_lines(cart_id,dish_id,quantity) VALUES($1,$2,$3)", [cart.id, dish.id, quantity]);
+      await db.query("UPDATE carts SET version=version+1,updated_at=now() WHERE id=$1", [cart.id]);
+      await db.query("UPDATE previews SET consumed_at=now() WHERE cart_id=$1 AND consumed_at IS NULL", [cart.id]);
+      return viewCart(userId, db);
+    });
+  }
+
+  async function previewOrder(userId) {
+    return transaction(async (db) => {
+      const userProfile = await profile(userId, db);
+      const cart = await currentCart(userId, db, true);
+      const quote = assessCart(userProfile, cart, await linesFor(cart.id, userProfile, db));
+      if (!quote.lines.length) throw error("EMPTY_CART", "Add a dish before previewing.");
+      if (quote.blockers.length) throw error(quote.blockers[0], "Cart needs changes before checkout.");
+      await db.query("UPDATE previews SET consumed_at=now() WHERE cart_id=$1 AND consumed_at IS NULL", [cart.id]);
+      const token = capability();
+      await db.query("INSERT INTO previews(id,user_id,cart_id,cart_version,snapshot,expires_at) VALUES(gen_random_uuid(),$1,$2,$3,$4,now()+interval '5 minutes')", [userId, cart.id, cart.version, JSON.stringify({ ...quote, token_hash: digest(token).toString("hex"), profile_version: userProfile.version })]);
+      return { ...quote, confirmation_id: token, expires_at: new Date(Date.now() + 300000).toISOString(), approval_stage: 1 };
+    });
+  }
+
+  async function placeOrder(userId, { confirmation_id }) {
+    if (typeof confirmation_id !== "string" || confirmation_id.length < 20) throw error("INVALID_CONFIRMATION", "A valid confirmation is required.");
+    return transaction(async (db) => {
+      const hash = digest(confirmation_id).toString("hex");
+      const found = await db.query("SELECT * FROM previews WHERE user_id=$1 AND snapshot->>'token_hash'=$2 FOR UPDATE", [userId, hash]);
+      const preview = found.rows[0];
+      if (!preview) throw error("INVALID_CONFIRMATION", "Confirmation unavailable.");
+      if (preview.consumed_at) throw error("CONFIRMATION_USED", "Confirmation already used.");
+      if (new Date(preview.expires_at).getTime() <= Date.now()) throw error("PREVIEW_EXPIRED", "Preview expired.");
+      const userProfile = await profile(userId, db);
+      const cart = await currentCart(userId, db, true);
+      if (cart.id !== preview.cart_id || cart.version !== preview.cart_version || userProfile.version !== preview.snapshot.profile_version) throw error("CART_CHANGED", "Cart or profile changed. Preview again.");
+      const current = assessCart(userProfile, cart, await linesFor(cart.id, userProfile, db));
+      if (current.blockers.length || JSON.stringify(current) !== JSON.stringify({ cart_version: preview.snapshot.cart_version, lines: preview.snapshot.lines, total_inr: preview.snapshot.total_inr, eta_minutes: preview.snapshot.eta_minutes, blockers: preview.snapshot.blockers })) throw error("CART_CHANGED", "Order facts changed. Preview again.");
+      await db.query("UPDATE previews SET consumed_at=now() WHERE id=$1", [preview.id]);
+      if (preview.stage === 1 && current.total_inr > 2000) {
+        const second = capability();
+        await db.query("INSERT INTO previews(user_id,cart_id,cart_version,snapshot,expires_at,stage) VALUES($1,$2,$3,$4,now()+interval '5 minutes',2)", [userId, cart.id, cart.version, JSON.stringify({ ...preview.snapshot, token_hash: digest(second).toString("hex") })]);
+        return { code: "SECOND_CONFIRMATION_REQUIRED", confirmation_id: second, total_inr: current.total_inr, approval_stage: 2 };
+      }
+      const order = (await db.query("INSERT INTO orders(user_id,status,total_inr,address_snapshot) VALUES($1,'PLACED',$2,$3) RETURNING *", [userId, current.total_inr, userProfile.address_label])).rows[0];
+      for (const line of current.lines) await db.query("INSERT INTO order_lines(order_id,dish_id,dish_name,restaurant_id,quantity,unit_price_inr) VALUES($1,$2,$3,$4,$5,$6)", [order.id, line.dish_id, line.name, line.restaurant_id, line.quantity, line.price_inr]);
+      await db.query("INSERT INTO order_events(order_id,sequence,status) VALUES($1,1,'PLACED')", [order.id]);
+      await db.query("UPDATE carts SET status='ordered',version=version+1 WHERE id=$1", [cart.id]);
+      return { order_id: order.id, status: order.status, total_inr: order.total_inr };
+    });
+  }
+
+  async function trackOrder(userId, { order_id }) {
+    const order = (await pool.query("SELECT * FROM orders WHERE id=$1 AND user_id=$2", [order_id, userId])).rows[0];
+    if (!order) throw error("NOT_FOUND", "Order not found.");
+    const events = (await pool.query("SELECT sequence,status,occurred_at FROM order_events WHERE order_id=$1 ORDER BY sequence", [order_id])).rows;
+    return { order_id: order.id, status: order.status, total_inr: order.total_inr, events };
+  }
+
+  async function cancelOrder(userId, { order_id }) {
+    return transaction(async (db) => {
+      const order = (await db.query("SELECT * FROM orders WHERE id=$1 AND user_id=$2 FOR UPDATE", [order_id, userId])).rows[0];
+      if (!order) throw error("NOT_FOUND", "Order not found.");
+      if (order.status === "CANCELLED") return { order_id, status: "CANCELLED" };
+      if (!(["PLACED", "ACCEPTED"].includes(order.status))) throw error("CANCELLATION_CLOSED", "This order is already being prepared.");
+      await db.query("UPDATE orders SET status='CANCELLED',version=version+1 WHERE id=$1", [order_id]);
+      await db.query("INSERT INTO order_events(order_id,sequence,status) SELECT $1,COALESCE(MAX(sequence),0)+1,'CANCELLED' FROM order_events WHERE order_id=$1", [order_id]);
+      return { order_id, status: "CANCELLED" };
+    });
+  }
+
+  return { profile, viewCart, searchRestaurants, getMenu, addToCart, previewOrder, placeOrder, trackOrder, cancelOrder };
+}
