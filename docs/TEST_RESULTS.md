@@ -12,3 +12,4 @@
 | PostgreSQL migration + seed | Not run; Docker/psql/pg_ctl unavailable | BLOCKED |
 | Official evaluation | 0/40 attempted, all NOT_RUN | BLOCKED; no score claimed |
 | Browser E2E / accessibility | Not run | TODO |
+| PostgreSQL CI smoke | Workflow and real HTTP smoke script committed for hosted execution | PENDING hosted result |

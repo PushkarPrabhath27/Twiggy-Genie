@@ -3,8 +3,24 @@ on:
   push:
   pull_request:
 jobs:
-  offline:
+  integration:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.1-alpine
+        env:
+          POSTGRES_DB: twiggy_genie
+          POSTGRES_USER: twiggy
+          POSTGRES_PASSWORD: twiggy_local_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U twiggy -d twiggy_genie"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgres://twiggy:twiggy_local_only@localhost:5432/twiggy_genie
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,6 +35,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm data:fetch
       - run: pnpm data:audit
+      - run: pnpm db:migrate
+      - run: pnpm db:seed
+      - run: pnpm db:seed
+      - name: Verify seeded catalogue counts
+        run: |
+          test "$(psql "$DATABASE_URL" -Atc 'SELECT count(*) FROM restaurants')" = "120"
+          test "$(psql "$DATABASE_URL" -Atc 'SELECT count(*) FROM dishes')" = "3000"
+      - run: node scripts/smoke.mjs
       - run: pnpm --filter @twiggy/policy test
       - run: pnpm test:mcp
       - run: python -m unittest discover -s scripts/eval -v
