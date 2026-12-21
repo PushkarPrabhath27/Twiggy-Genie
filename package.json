@@ -18,8 +18,7 @@
     "test:integration": "pnpm --filter @twiggy/server test:integration",
     "test:mcp": "pnpm --filter @twiggy/server test:mcp",
     "test:e2e": "playwright test",
-    "eval:official": "node scripts/eval-official.mjs",
-    "eval:regression": "node scripts/eval-regression.mjs"
+    "eval:official": "python scripts/eval/run_official.py"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.6.0",

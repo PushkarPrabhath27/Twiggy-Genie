@@ -9,6 +9,7 @@ __pycache__/
 *.pyc
 playwright-report/
 test-results/
+scripts/eval/reports/
 # Dataset archive is supplied locally; do not publish source data until redistribution is verified.
 *.zip
 Twiggy-Genie-Codex-Portfolio.md

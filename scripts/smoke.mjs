@@ -13,14 +13,14 @@ const server = spawn(process.execPath, ["apps/server/src/main.mjs"], {
 let serverOutput = "";
 server.stderr.on("data", (chunk) => { serverOutput += chunk.toString().slice(0, 1000); });
 
-async function call(path, { token, method = "GET", body } = {}) {
+async function call(path, { token, method = "GET", body, headers = {} } = {}) {
   const response = await fetch(`${base}${path}`, {
     method,
-    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(8000),
   });
-  return { status: response.status, value: await response.json() };
+  return { status: response.status, value: await response.json(), setCookie: response.headers.get("set-cookie") };
 }
 
 async function ready() {
@@ -108,7 +108,23 @@ try {
   const secondApproval = await call("/api/orders", { token: officeToken, method: "POST", body: { confirmation_id: stageOne.value.confirmation_id } });
   assert.equal(secondApproval.status, 200, JSON.stringify(secondApproval.value));
   assert.equal(secondApproval.value.total_inr, 2860);
-  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "replay denial", "order ownership", "profile edit invalidates preview", "20-way single placement", "high-value distinct second approval"] }) + "\n");
+  const origin = "http://localhost:5173";
+  const email = `smoke-${Date.now()}@example.test`;
+  const password = "safe-test-password-2026";
+  const registered = await call("/api/auth/signup", { method: "POST", headers: { Origin: origin }, body: { email, password, city: "Bengaluru", diet: "veg", allergens: [], budget: 500 } });
+  assert.equal(registered.status, 200, JSON.stringify(registered.value));
+  assert.ok(registered.value.csrf_token);
+  assert.ok(registered.setCookie?.includes("HttpOnly"));
+  const cookie = registered.setCookie.split(";", 1)[0];
+  assert.equal((await call("/api/profile", { headers: { Cookie: cookie } })).status, 200);
+  assert.equal((await call("/api/cart", { method: "POST", headers: { Cookie: cookie, Origin: origin }, body: { dish_id: "D2114" } })).status, 403);
+  assert.equal((await call("/api/cart", { method: "POST", headers: { Cookie: cookie, Origin: origin, "X-CSRF-Token": registered.value.csrf_token }, body: { dish_id: "D2114" } })).status, 200);
+  assert.equal((await call("/api/auth/logout", { method: "POST", headers: { Cookie: cookie, Origin: origin, "X-CSRF-Token": registered.value.csrf_token }, body: {} })).status, 200);
+  assert.equal((await call("/api/profile", { headers: { Cookie: cookie } })).status, 401);
+  const signedIn = await call("/api/auth/login", { method: "POST", headers: { Origin: origin }, body: { email, password } });
+  assert.equal(signedIn.status, 200, JSON.stringify(signedIn.value));
+  assert.notEqual(signedIn.setCookie?.split(";", 1)[0], cookie);
+  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "replay denial", "order ownership", "profile edit invalidates preview", "20-way single placement", "high-value distinct second approval", "account cookie, CSRF, logout and login"] }) + "\n");
 } finally {
   server.kill("SIGTERM");
   if (server.exitCode === null) await Promise.race([once(server, "exit"), new Promise((resolve) => setTimeout(resolve, 2000))]);

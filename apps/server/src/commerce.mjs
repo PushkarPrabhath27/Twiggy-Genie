@@ -212,6 +212,11 @@ export function createCommerce(pool) {
     return { order_id: order.id, status: order.status, total_inr: order.total_inr, events };
   }
 
+  async function listOrders(userId) {
+    const { rows } = await pool.query("SELECT id,status,total_inr,created_at FROM orders WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 100", [userId]);
+    return { orders: rows.map((row) => ({ order_id: row.id, status: row.status, total_inr: row.total_inr, created_at: row.created_at })) };
+  }
+
   async function cancelOrder(userId, { order_id }) {
     return transaction(async (db) => {
       const order = (await db.query("SELECT * FROM orders WHERE id=$1 AND user_id=$2 FOR UPDATE", [order_id, userId])).rows[0];
@@ -224,5 +229,5 @@ export function createCommerce(pool) {
     });
   }
 
-  return { profile, viewCart, searchRestaurants, getMenu, addToCart, previewOrder, placeOrder, trackOrder, cancelOrder };
+  return { profile, viewCart, searchRestaurants, getMenu, addToCart, previewOrder, placeOrder, trackOrder, listOrders, cancelOrder };
 }
