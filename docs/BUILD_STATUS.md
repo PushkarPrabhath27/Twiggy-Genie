@@ -4,9 +4,9 @@ This is the persistent execution record. `Pending` means no implementation or ev
 
 | Requirement | Owner | State | Evidence | Next action / blocker |
 |---|---|---|---|---|
-| M1 identity and isolated persistence | Lead | Implemented, unverified | Eval token and bearer lookup in `apps/server/src/main.mjs`; schema in `apps/server/db/migrations/0001_core.sql` | Run against PostgreSQL; add accounts, sessions, profile edits and isolation tests |
-| M2 policy and commerce | Lead | Basic purchase verified; full scope in progress | Five policy tests and hosted PostgreSQL smoke pass on `5eddfc1`: ₹272 preview/place, replay and cross-user denial | Test concurrent placement, profile changes, constraints, simulator, idempotency and other edit paths |
-| M3 remote MCP | MCP worker | Local HTTP contract verified, broader checks pending | `pnpm test:mcp` passes 1/1: no bearer denied, eight tools listed, authenticated call preserves spice zero | Verify Inspector, all tool calls and direct adversarial cases |
+| M1 identity and isolated persistence | Lead | Eval auth and isolation basics verified; accounts pending | Hosted smoke on `ca5a73e` created two isolated tokens and denied foreign order lookup; profile update route now implemented | Run profile edit invalidation in CI; add account sessions, expiry and revocation tests |
+| M2 policy and commerce | Lead | Basic purchase and concurrency verified; full scope in progress | Hosted PostgreSQL smoke on `ca5a73e` passed 20 competing placements with one order; prior ₹272 preview/place, replay and cross-user denial pass | Run high-value/profile smoke; test constraints, simulator, idempotency and other edit paths |
+| M3 remote MCP | MCP worker | Local HTTP contract verified, Inspector pending | `pnpm test:mcp` passes 1/1: no bearer denied, all eight tools invoked, two bearer identities separated, malformed input and allergen denial checked | Verify external Inspector and live database tool behavior |
 | M4 Genie conversation | Product worker | Implemented baseline, unverified | MCP client controller in `apps/server/src/chat/controller.mjs` | Persist conversation/approval state, add streaming and model adapter, test dialogs |
 | M5 product experience | Product worker | Implemented shell, unverified | `pnpm build` passes Vite bundle | Inspect browser and wire complete live flow/accessibility |
 | M6 evaluation | Lead | Pending | — | Audit official intents and implement independent scorer |

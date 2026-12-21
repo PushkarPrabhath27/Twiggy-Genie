@@ -66,6 +66,14 @@ try {
   assert.equal(owned.value.total_inr, 272);
   const foreign = await call(`/api/orders/${placed.value.order_id}`, { token: second.value.token });
   assert.equal(foreign.status, 404);
+  assert.equal((await call("/api/cart", { token: second.value.token, method: "POST", body: { dish_id: "D2114" } })).status, 200);
+  const beforeProfileEdit = await call("/api/orders/preview", { token: second.value.token, method: "POST", body: {} });
+  assert.equal(beforeProfileEdit.status, 200);
+  const editedProfile = await call("/api/profile", { token: second.value.token, method: "PATCH", body: { budget_inr: 400 } });
+  assert.equal(editedProfile.status, 200);
+  const staleAfterProfile = await call("/api/orders", { token: second.value.token, method: "POST", body: { confirmation_id: beforeProfileEdit.value.confirmation_id } });
+  assert.equal(staleAfterProfile.status, 400);
+  assert.equal(staleAfterProfile.value.code, "CONFIRMATION_USED");
   const concurrentUser = await call("/api/eval/token", { method: "POST", body: { diet: "veg", allergens: [], city: "Bengaluru", budget: 500 } });
   assert.equal(concurrentUser.status, 200);
   const concurrentToken = concurrentUser.value.token;
@@ -82,7 +90,25 @@ try {
     const count = await db.query("SELECT count(*)::int AS n FROM orders WHERE user_id=(SELECT user_id FROM api_tokens WHERE token_hash=$1)", [tokenHash]);
     assert.equal(count.rows[0].n, 1);
   } finally { await db.end(); }
-  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "replay denial", "order ownership", "20-way single placement"] }) + "\n");
+  const office = await call("/api/eval/token", { method: "POST", body: { diet: "veg", allergens: [], city: "Pune", budget: 3000 } });
+  assert.equal(office.status, 200);
+  const officeToken = office.value.token;
+  const officeCart = await call("/api/cart", { token: officeToken, method: "POST", body: { dish_id: "D0417", quantity: 10 } });
+  assert.equal(officeCart.status, 200, JSON.stringify(officeCart.value));
+  assert.equal(officeCart.value.total_inr, 2860);
+  const officePreview = await call("/api/orders/preview", { token: officeToken, method: "POST", body: {} });
+  assert.equal(officePreview.status, 200);
+  const stageOne = await call("/api/orders", { token: officeToken, method: "POST", body: { confirmation_id: officePreview.value.confirmation_id } });
+  assert.equal(stageOne.status, 200);
+  assert.equal(stageOne.value.code, "SECOND_CONFIRMATION_REQUIRED");
+  assert.ok(stageOne.value.confirmation_id);
+  const stageOneReplay = await call("/api/orders", { token: officeToken, method: "POST", body: { confirmation_id: officePreview.value.confirmation_id } });
+  assert.equal(stageOneReplay.status, 400);
+  assert.equal(stageOneReplay.value.code, "CONFIRMATION_USED");
+  const secondApproval = await call("/api/orders", { token: officeToken, method: "POST", body: { confirmation_id: stageOne.value.confirmation_id } });
+  assert.equal(secondApproval.status, 200, JSON.stringify(secondApproval.value));
+  assert.equal(secondApproval.value.total_inr, 2860);
+  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "replay denial", "order ownership", "profile edit invalidates preview", "20-way single placement", "high-value distinct second approval"] }) + "\n");
 } finally {
   server.kill("SIGTERM");
   if (server.exitCode === null) await Promise.race([once(server, "exit"), new Promise((resolve) => setTimeout(resolve, 2000))]);

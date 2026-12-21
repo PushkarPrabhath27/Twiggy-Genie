@@ -9,21 +9,23 @@ const names = ["search_restaurants", "get_menu", "add_to_cart", "view_cart", "pr
 
 test("authenticated Streamable HTTP lists and invokes the eight commerce tools", async (t) => {
   let seenUser;
+  const invocations = [];
   const commerce = {
-    searchRestaurants: async (user, args) => { seenUser = user; return { results: [], filters: args }; },
-    getMenu: async () => ({ restaurant_id: "R001", dishes: [] }),
-    addToCart: async (_user, args) => {
+    searchRestaurants: async (user, args) => { seenUser = user; invocations.push(["search_restaurants", user]); return { results: [], filters: args }; },
+    getMenu: async (user, args) => { invocations.push(["get_menu", user]); return { restaurant_id: args.restaurant_id, dishes: [] }; },
+    addToCart: async (user, args) => {
+      invocations.push(["add_to_cart", user]);
       if (args.dish_id === "D9999") { const error = new Error("Dish does not meet your restrictions."); error.code = "ALLERGEN_CONFLICT"; error.publicMessage = "This dish conflicts with an active allergen restriction."; throw error; }
       return { ok: true, dish_id: args.dish_id };
     },
-    viewCart: async () => ({ lines: [], total_inr: 0 }),
-    previewOrder: async () => ({ valid: false }),
-    placeOrder: async () => ({ error: "NO_PREVIEW" }),
-    trackOrder: async () => ({ status: "PLACED" }),
-    cancelOrder: async () => ({ status: "CANCELLED" }),
+    viewCart: async (user) => { invocations.push(["view_cart", user]); return { lines: [], total_inr: 0 }; },
+    previewOrder: async (user) => { invocations.push(["preview_order", user]); return { valid: false }; },
+    placeOrder: async (user) => { invocations.push(["place_order", user]); return { error: "NO_PREVIEW" }; },
+    trackOrder: async (user) => { invocations.push(["track_order", user]); return { status: "PLACED" }; },
+    cancelOrder: async (user) => { invocations.push(["cancel_order", user]); return { status: "CANCELLED" }; },
   };
   const app = createMcpFastifyApp({ host: "127.0.0.1" });
-  mountMcp(app, { authenticateBearer: async (token) => token === "test-bearer" ? "user-test" : null, commerceForUser: async () => commerce });
+  mountMcp(app, { authenticateBearer: async (token) => ({ "test-bearer": "user-test", "second-bearer": "user-second" })[token] ?? null, commerceForUser: async () => commerce });
   await app.listen({ host: "127.0.0.1", port: 0 });
   t.after(() => app.close());
   const address = app.server.address();
@@ -46,4 +48,20 @@ test("authenticated Streamable HTTP lists and invokes the eight commerce tools",
   assert.equal(deniedTool.structuredContent.error.code, "ALLERGEN_CONFLICT");
   const malformed = await client.callTool({ name: "get_menu", arguments: { restaurant_id: "not-an-id" } });
   assert.equal(malformed.isError, true);
+  await client.callTool({ name: "get_menu", arguments: { restaurant_id: "R001" } });
+  await client.callTool({ name: "view_cart", arguments: {} });
+  await client.callTool({ name: "preview_order", arguments: {} });
+  await client.callTool({ name: "place_order", arguments: { confirmation_id: "1234567890123456" } });
+  const tracked = await client.callTool({ name: "track_order", arguments: { order_id: "00000000-0000-4000-8000-000000000001" } });
+  assert.equal(tracked.isError, undefined);
+  await client.callTool({ name: "cancel_order", arguments: { order_id: "00000000-0000-4000-8000-000000000001" } });
+  const calledNames = new Set(invocations.map(([name]) => name));
+  assert.deepEqual([...calledNames].sort(), [...names].sort());
+  assert.ok(invocations.every(([, user]) => user === "user-test"));
+  const secondTransport = new StreamableHTTPClientTransport(url, { requestInit: { headers: { authorization: "Bearer second-bearer" } } });
+  const secondClient = new Client({ name: "twiggy-second-user", version: "1.0.0" });
+  t.after(() => secondClient.close());
+  await secondClient.connect(secondTransport);
+  await secondClient.callTool({ name: "view_cart", arguments: {} });
+  assert.equal(invocations.at(-1)[1], "user-second");
 });

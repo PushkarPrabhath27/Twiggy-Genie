@@ -4,7 +4,7 @@ Status reflects evidence in the working tree as of 2026-12-21. `VERIFIED` is res
 
 | Priority | Task | Owner | Status | Dependency / evidence |
 |---|---|---|---|---|
-| P0 | Start PostgreSQL, migrate, seed twice, verify 120/3,000 and stable IDs | Lead + data | TESTING | Local Docker/psql/pg_ctl unavailable; GitHub Actions PostgreSQL service configured, hosted result pending |
+| P0 | Start PostgreSQL, migrate, seed twice, verify 120/3,000 and stable IDs | Lead + data | VERIFIED hosted | GitHub Actions `ca5a73e` passed migrations, two seeds and exact counts; local Docker remains unavailable |
 | P0 | Verify all MCP tool behaviors, Inspector and adversarial calls | MCP | IN_PROGRESS | One live HTTP SDK test passes with bearer denial, eight-tool discovery and authenticated search |
 | P0 | Run direct API policy and transaction tests | Lead | TODO | Requires PostgreSQL |
 | P0 | Integrate `/api/chat` with persisted conversation and approval state | Lead | IN_PROGRESS | Controller exists, in-memory pending state only |

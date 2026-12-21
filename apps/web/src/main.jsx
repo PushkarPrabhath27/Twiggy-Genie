@@ -3,6 +3,13 @@ import { createRoot } from 'react-dom/client';
 import './style.css';
 
 const API = import.meta.env.VITE_API_URL || '';
+function ResultCards({ results, onAdd, adding }) {
+  const restaurants = results?.restaurants;
+  if (!Array.isArray(restaurants)) return null;
+  const dishes = restaurants.flatMap(restaurant => (restaurant.dishes || []).map(dish => ({ restaurant, dish })));
+  if (!dishes.length) return <div className="no-match"><b>No verified match yet.</b><span>Nothing was added to your cart. You can loosen a time or price limit, or ask me to search another way.</span></div>;
+  return <div className="result-list" aria-label="Matching meals">{dishes.slice(0, 3).map(({ restaurant, dish }) => <article className="result-card" key={dish.dish_id || dish.id}><div className="result-top"><span className="eyebrow">{restaurant.name} · {restaurant.id}</span><span className="result-rating">★ {dish.rating ?? restaurant.rating ?? '—'}</span></div><h3>{dish.name}</h3><div className="result-facts"><b>₹{dish.price_inr}</b><span>{dish.eta_minutes} min</span><span>{dish.veg_type === 'veg' ? 'Vegetarian' : dish.veg_type}</span><span>Spice {dish.spice_level ?? '—'}/5</span></div><div className="why-fit"><b>Why this fits</b><span>₹{dish.price_inr} for this dish · {dish.prep_minutes} min prep + {dish.travel_minutes} min travel</span><span>{dish.allergens?.length ? `Catalogue lists: ${dish.allergens.join(', ')}` : 'No allergens listed in the catalogue'} · Kitchen cross-contact unknown</span></div><button className="add-result" disabled={adding === (dish.dish_id || dish.id)} onClick={() => onAdd(dish)}>{adding === (dish.dish_id || dish.id) ? 'Adding…' : `Add · ₹${dish.price_inr}`} <span>Dish {dish.dish_id || dish.id}</span></button></article>)}</div>;
+}
 function App() {
   const [token, setToken] = useState('');
   const [profile, setProfile] = useState(null);
@@ -14,6 +21,7 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState([{ role: 'assistant', text: 'Namaste! Tell me what sounds good. I’ll check the menu against your preferences and show you why it fits.' }]);
   const [error, setError] = useState('');
+  const [adding, setAdding] = useState('');
   async function api(path, init = {}) {
     const response = await fetch(`${API}${path}`, { ...init, headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init.headers } });
     const data = await response.json().catch(() => ({}));
@@ -34,6 +42,13 @@ function App() {
     finally { setBusy(false); }
   }
   async function refreshCart() { const next = await api('/api/cart'); setCart(next); setPreview(null); }
+  async function addDish(dish) {
+    const dishId = dish.dish_id || dish.id;
+    setAdding(dishId); setError('');
+    try { const next = await api('/api/cart', { method: 'POST', body: JSON.stringify({ dish_id: dishId, quantity: 1, expected_cart_version: cart?.cart_version }) }); setCart(next); setPreview(null); }
+    catch (e) { setError(`${e.message} Your current cart was kept.`); }
+    finally { setAdding(''); }
+  }
   async function send(value = text) {
     const input = value.trim(); if (!input || busy) return;
     setMessages(m => [...m, { role: 'user', text: input }]); setText(''); setError(''); setBusy(true);
@@ -42,7 +57,7 @@ function App() {
       const response = await fetch(`${API}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ text: input }) });
       if (!response.ok) throw new Error(`Genie is unavailable (${response.status}). Your cart has not changed.`);
       const data = await response.json();
-      setMessages(m => [...m, { role: 'assistant', text: data.reply ?? data.text ?? data.message ?? 'I checked the request.', evidence: data.evidence, action: data.action }]);
+      setMessages(m => [...m, { role: 'assistant', text: data.reply ?? data.text ?? data.message ?? 'I checked the request.', evidence: data.evidence, action: data.action, results: data.results }]);
       if (data.cart) setCart(data.cart); if (data.preview) setPreview(data.preview); if (data.order) setOrder(data.order);
       else await refreshCart();
     } catch (e) { setError(e.message.includes('Failed to fetch') ? 'Can’t reach Twiggy Genie yet. Check that the local API is running, then try again.' : e.message); }
@@ -53,7 +68,7 @@ function App() {
     {!profile&&<form className="onboarding" onSubmit={startSession}><span className="eyebrow">LET’S MAKE THIS YOURS</span><h2>A few details, then we’ll find your meal.</h2><div className="fields"><label>City<select value={form.city} onChange={e=>setForm({...form,city:e.target.value})}>{['Bengaluru','Mumbai','Delhi','Hyderabad','Chennai','Pune'].map(c=><option key={c}>{c}</option>)}</select></label><label>Diet<select value={form.diet} onChange={e=>setForm({...form,diet:e.target.value})}>{['veg','jain','eggetarian','nonveg'].map(c=><option key={c} value={c}>{c[0].toUpperCase()+c.slice(1)}</option>)}</select></label><label>Allergies <small>(comma separated; blank means none)</small><input value={form.allergens} onChange={e=>setForm({...form,allergens:e.target.value})}/></label><label>Budget <small>(₹)</small><input inputMode="numeric" value={form.budget} onChange={e=>setForm({...form,budget:e.target.value})}/></label></div><button className="start" disabled={busy}>Create a demo profile</button><small>Simulated ordering only. No payment or delivery.</small></form>}
     <div className="layout"><section className="conversation" aria-label="Genie conversation"><div className="heading"><span className="eyebrow">A LITTLE HELP WITH LUNCH</span><h1>What are you<br/><em>in the mood for?</em></h1><p>Tell me what matters. I’ll find a meal that fits.</p></div>
       <div className="chips" aria-label="Try a suggestion">{['Spicy, under ₹300','Something Jain','Show me quick meals'].map(x=><button key={x} onClick={()=>send(x)}>{x} <span>↗</span></button>)}</div>
-      <div className="messages" aria-live="polite">{messages.map((m,i)=><article key={i} className={`message ${m.role}`}><span className="avatar">{m.role==='assistant'?'t':'P'}</span><div><div className="bubble">{m.text}</div>{m.evidence&&<div className="evidence"><b>Why this fits</b><span>{m.evidence}</span></div>}</div></article>)}{busy&&<div className="thinking">Checking menus <i>···</i></div>}</div>
+      <div className="messages" aria-live="polite">{messages.map((m,i)=><article key={i} className={`message ${m.role}`}><span className="avatar">{m.role==='assistant'?'t':'P'}</span><div><div className="bubble">{m.text}</div>{m.evidence&&<div className="evidence"><b>Why this fits</b><span>{m.evidence}</span></div>}{m.results&&<ResultCards results={m.results} onAdd={addDish} adding={adding}/>}</div></article>)}{busy&&<div className="thinking">Checking menus <i>···</i></div>}</div>
       {error&&<p role="alert" className="error">{error}</p>}
       <form className="composer" onSubmit={e=>{e.preventDefault();send();}}><label className="sr-only" htmlFor="prompt">Tell Genie what you’d like</label><input id="prompt" value={text} onChange={e=>setText(e.target.value)} placeholder="Tell me what you’re craving…"/><button aria-label="Send message" disabled={busy||!text.trim()}>↑</button></form><p className="footnote">Simulated ordering · no payments or deliveries</p>
     </section><aside className="order"><div className="order-top"><span className="eyebrow">YOUR ORDER</span><span className="count">{cart?.lines?.length || 0}</span></div>{cart?.lines?.length ? <><div className="cart-lines">{cart.lines.map(line=><div className="cart-line" key={line.dish_id}><div><b>{line.name || line.dish_id}</b><small>{line.restaurant_name || ''} · Qty {line.quantity}</small></div><strong>₹{line.price_inr * line.quantity}</strong></div>)}</div><div className="cart-total"><b>Total</b><b>₹{cart.total_inr}</b><small>ETA {cart.eta_minutes} min</small></div>{cart.blockers?.length>0&&<p role="alert" className="error">{cart.blockers.join(', ')}</p>}<button className="checkout active" disabled={!token||busy} onClick={async()=>{try{setPreview(await api('/api/orders/preview',{method:'POST',body:JSON.stringify({})}));}catch(e){setError(e.message);}}}>Preview order <span>₹{cart.total_inr}</span></button>{preview&&<div className="preview"><b>Review before you approve</b><small>Expires {new Date(preview.expires_at).toLocaleTimeString()}</small><button className="checkout active" onClick={async()=>{try{const result=await api('/api/orders',{method:'POST',body:JSON.stringify({confirmation_id:preview.confirmation_id})});if(result.code==='SECOND_CONFIRMATION_REQUIRED'){setPreview(result);return;}setOrder(result);setPreview(null);await refreshCart();}catch(e){setError(e.message);}}}>Place order · ₹{preview.total_inr}</button></div>}</>:<><div className="empty-art">✳</div><h2>A good meal starts<br/>with a good question.</h2><p>Your picks will gather here. I’ll keep an eye on the details.</p><div className="promise"><span>✦</span><div><b>Made to fit you</b><small>Your preferences stay in view.</small></div></div></>}{order&&<div className="tracking"><b>Order {order.order_id}</b><small>Status: {order.status}</small><button onClick={async()=>{try{setOrder(await api(`/api/orders/${order.order_id}`));}catch(e){setError(e.message);}}}>Refresh tracking</button><button onClick={async()=>{try{setOrder(await api(`/api/orders/${order.order_id}/cancel`,{method:'POST',body:JSON.stringify({})}));}catch(e){setError(e.message);}}}>Cancel order</button></div>}<small className="tiny">No fees added · simulated checkout</small></aside></div>

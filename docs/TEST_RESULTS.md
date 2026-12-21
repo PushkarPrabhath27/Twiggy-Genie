@@ -16,3 +16,5 @@
 | Snapshot regression | 2/2 passed: key order stable, equal-price ID swap invalidates preview | VERIFIED locally and hosted CI |
 | PostgreSQL CI smoke, `5eddfc1` | Migration, seed twice, 120/3,000 counts, HTTP purchase, replay denial, cross-user denial, all checks and build passed | VERIFIED hosted for stated scope; [run](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50880045360) |
 | Browser onboarding viewport | 4/4 Playwright checks at 320, 390, 768, 1440 px; desktop/mobile captures visually inspected | VERIFIED locally for empty/onboarding state |
+| PostgreSQL CI smoke, `ca5a73e` | 20 simultaneous placement attempts persisted one order; previous purchase and seed gates passed | VERIFIED hosted for stated scope |
+| Profile edit and high-value checkout | Added to next hosted smoke with budget/version invalidation and ten D0417 | PENDING hosted result |

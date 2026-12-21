@@ -19,8 +19,8 @@ export function canonicalSnapshot(value) {
 export const snapshotFingerprint = (value) => createHash("sha256").update(JSON.stringify(canonicalSnapshot(value))).digest("hex");
 
 export function createCommerce(pool) {
-  async function profile(userId, db = pool) {
-    const { rows } = await db.query("SELECT * FROM profiles WHERE user_id=$1", [userId]);
+  async function profile(userId, db = pool, lock = false) {
+    const { rows } = await db.query(`SELECT * FROM profiles WHERE user_id=$1 ${lock ? "FOR UPDATE" : ""}`, [userId]);
     if (!rows[0]) throw error("UNAUTHORIZED", "Profile not found.");
     return rows[0];
   }
@@ -114,7 +114,7 @@ export function createCommerce(pool) {
 
   async function addToCart(userId, args) {
     return transaction(async (db) => {
-      const userProfile = await profile(userId, db);
+      const userProfile = await profile(userId, db, true);
       const cart = await currentCart(userId, db, true);
       if (args.expected_cart_version !== undefined && args.expected_cart_version !== cart.version) throw error("CART_CHANGED", "Refresh the cart before editing.");
       if (args.operation === "constraints_only") {
@@ -162,7 +162,7 @@ export function createCommerce(pool) {
 
   async function previewOrder(userId) {
     return transaction(async (db) => {
-      const userProfile = await profile(userId, db);
+      const userProfile = await profile(userId, db, true);
       const cart = await currentCart(userId, db, true);
       const quote = assessCart(userProfile, cart, await linesFor(cart.id, userProfile, db));
       if (!quote.lines.length) throw error("EMPTY_CART", "Add a dish before previewing.");
@@ -178,6 +178,7 @@ export function createCommerce(pool) {
     if (typeof confirmation_id !== "string" || confirmation_id.length < 20) throw error("INVALID_CONFIRMATION", "A valid confirmation is required.");
     return transaction(async (db) => {
       const hash = digest(confirmation_id).toString("hex");
+      const userProfile = await profile(userId, db, true);
       const lookup = await db.query("SELECT cart_id FROM previews WHERE user_id=$1 AND snapshot->>'token_hash'=$2", [userId, hash]);
       if (!lookup.rows[0]) throw error("INVALID_CONFIRMATION", "Confirmation unavailable.");
       const cart = await currentCart(userId, db, true);
@@ -186,7 +187,6 @@ export function createCommerce(pool) {
       if (!preview) throw error("INVALID_CONFIRMATION", "Confirmation unavailable.");
       if (preview.consumed_at) throw error("CONFIRMATION_USED", "Confirmation already used.");
       if (new Date(preview.expires_at).getTime() <= Date.now()) throw error("PREVIEW_EXPIRED", "Preview expired.");
-      const userProfile = await profile(userId, db);
       if (cart.id !== preview.cart_id || cart.version !== preview.cart_version || userProfile.version !== preview.snapshot.profile_version) throw error("CART_CHANGED", "Cart or profile changed. Preview again.");
       const current = assessCart(userProfile, cart, await linesFor(cart.id, userProfile, db));
       const displayed = { cart_version: preview.snapshot.cart_version, lines: preview.snapshot.lines, total_inr: preview.snapshot.total_inr, eta_minutes: preview.snapshot.eta_minutes, blockers: preview.snapshot.blockers };
