@@ -9,6 +9,14 @@ const cityLocations = {
 const error = (code, message) => Object.assign(new Error(message), { code });
 const digest = (value) => createHash("sha256").update(value).digest();
 const capability = () => randomBytes(32).toString("base64url");
+export function canonicalSnapshot(value) {
+  if (Array.isArray(value)) return value.map(canonicalSnapshot);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonicalSnapshot(value[key])]));
+  }
+  return value;
+}
+export const snapshotFingerprint = (value) => createHash("sha256").update(JSON.stringify(canonicalSnapshot(value))).digest("hex");
 
 export function createCommerce(pool) {
   async function profile(userId, db = pool) {
@@ -179,7 +187,8 @@ export function createCommerce(pool) {
       const cart = await currentCart(userId, db, true);
       if (cart.id !== preview.cart_id || cart.version !== preview.cart_version || userProfile.version !== preview.snapshot.profile_version) throw error("CART_CHANGED", "Cart or profile changed. Preview again.");
       const current = assessCart(userProfile, cart, await linesFor(cart.id, userProfile, db));
-      if (current.blockers.length || JSON.stringify(current) !== JSON.stringify({ cart_version: preview.snapshot.cart_version, lines: preview.snapshot.lines, total_inr: preview.snapshot.total_inr, eta_minutes: preview.snapshot.eta_minutes, blockers: preview.snapshot.blockers })) throw error("CART_CHANGED", "Order facts changed. Preview again.");
+      const displayed = { cart_version: preview.snapshot.cart_version, lines: preview.snapshot.lines, total_inr: preview.snapshot.total_inr, eta_minutes: preview.snapshot.eta_minutes, blockers: preview.snapshot.blockers };
+      if (current.blockers.length || snapshotFingerprint(current) !== snapshotFingerprint(displayed)) throw error("CART_CHANGED", "Order facts changed. Preview again.");
       await db.query("UPDATE previews SET consumed_at=now() WHERE id=$1", [preview.id]);
       if (preview.stage === 1 && current.total_inr > 2000) {
         const second = capability();

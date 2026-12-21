@@ -12,4 +12,5 @@
 | PostgreSQL migration + seed | Not run; Docker/psql/pg_ctl unavailable | BLOCKED |
 | Official evaluation | 0/40 attempted, all NOT_RUN | BLOCKED; no score claimed |
 | Browser E2E / accessibility | Not run | TODO |
-| PostgreSQL CI smoke | Workflow and real HTTP smoke script committed for hosted execution | PENDING hosted result |
+| PostgreSQL CI smoke, `79344a5` | Migration, seed twice and 120/3,000 counts passed; placement failed `CART_CHANGED` on unchanged ₹272 preview | FAILED; root cause and local fix in `docs/FAILURE.md` |
+| Snapshot regression | 2/2 passed: key order stable, equal-price ID swap invalidates preview | VERIFIED locally; hosted rerun pending |

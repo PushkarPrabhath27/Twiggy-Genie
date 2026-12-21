@@ -1,0 +1,11 @@
+{
+  "name": "@twiggy/worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node ../../scripts/simulate-orders.mjs",
+    "build": "node --check ../../scripts/simulate-orders.mjs",
+    "check": "node --check ../../scripts/simulate-orders.mjs"
+  },
+  "dependencies": { "pg": "8.23.1" }
+}

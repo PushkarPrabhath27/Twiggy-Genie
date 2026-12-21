@@ -12,7 +12,10 @@ test("authenticated Streamable HTTP lists and invokes the eight commerce tools",
   const commerce = {
     searchRestaurants: async (user, args) => { seenUser = user; return { results: [], filters: args }; },
     getMenu: async () => ({ restaurant_id: "R001", dishes: [] }),
-    addToCart: async (_user, args) => ({ ok: true, dish_id: args.dish_id }),
+    addToCart: async (_user, args) => {
+      if (args.dish_id === "D9999") { const error = new Error("Dish does not meet your restrictions."); error.code = "ALLERGEN_CONFLICT"; error.publicMessage = "This dish conflicts with an active allergen restriction."; throw error; }
+      return { ok: true, dish_id: args.dish_id };
+    },
     viewCart: async () => ({ lines: [], total_inr: 0 }),
     previewOrder: async () => ({ valid: false }),
     placeOrder: async () => ({ error: "NO_PREVIEW" }),
@@ -38,4 +41,9 @@ test("authenticated Streamable HTTP lists and invokes the eight commerce tools",
   const called = await client.callTool({ name: "search_restaurants", arguments: { city: "Bengaluru", max_spice_level: 0 } });
   assert.equal(seenUser, "user-test");
   assert.equal(called.structuredContent.filters.max_spice_level, 0);
+  const deniedTool = await client.callTool({ name: "add_to_cart", arguments: { dish_id: "D9999", quantity: 1 } });
+  assert.equal(deniedTool.isError, true);
+  assert.equal(deniedTool.structuredContent.error.code, "ALLERGEN_CONFLICT");
+  const malformed = await client.callTool({ name: "get_menu", arguments: { restaurant_id: "not-an-id" } });
+  assert.equal(malformed.isError, true);
 });
