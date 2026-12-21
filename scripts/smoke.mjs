@@ -54,7 +54,7 @@ try {
   assert.equal(preview.value.total_inr, 272);
   assert.ok(preview.value.confirmation_id);
   const placed = await call("/api/orders", { token, method: "POST", body: { confirmation_id: preview.value.confirmation_id } });
-  assert.equal(placed.status, 200);
+  assert.equal(placed.status, 200, JSON.stringify({ status: placed.status, code: placed.value.code, message: placed.value.message }));
   assert.equal(placed.value.status, "PLACED");
   const replay = await call("/api/orders", { token, method: "POST", body: { confirmation_id: preview.value.confirmation_id } });
   assert.equal(replay.status, 400);
