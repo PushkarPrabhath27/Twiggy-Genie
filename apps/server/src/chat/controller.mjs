@@ -88,8 +88,10 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
     try {
       await client.connect(transport);
       let calls = 0;
+      const toolSequence = [];
       const call = async (name, args = {}) => {
         if (++calls > maxCalls) throw new Error("Turn tool-call limit reached.");
+        toolSequence.push(name);
         const response = await client.callTool({ name, arguments: args });
         if (response.isError) {
           const failure = response.structuredContent?.error;
@@ -99,6 +101,7 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         }
         return structuredOf(response);
       };
+      const result = await (async () => {
       const active = pending.get(key);
       if (!active && ["awaiting_approval", "awaiting_second_approval"].includes(previousState)) {
         await call("add_to_cart", { operation: "constraints_only" });
@@ -206,6 +209,8 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         return { reply: showPreview(preview), state: "awaiting_approval", cart, preview: publicPreview(preview), results };
       }
       return { reply: `I found ${candidates.length} matching options. Here are the verified results; choose a dish ID to add it, or tell me what you want changed.`, state: "choosing", results };
+      })();
+      return { ...result, tool_calls: calls, tool_sequence: toolSequence };
     } finally {
       await client.close().catch(() => {});
     }

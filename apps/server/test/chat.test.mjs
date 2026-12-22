@@ -71,6 +71,8 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   const tracked = await turn("where is my order", "tracking");
   assert.equal(tracked.state, "tracking");
   assert.equal(tracked.order?.status, "PLACED");
+  assert.equal(tracked.tool_calls, 1);
+  assert.deepEqual(tracked.tool_sequence, ["track_order"]);
   assert.equal(calls.some(([name]) => name === "track_order"), true);
 
   calls.length = 0;
