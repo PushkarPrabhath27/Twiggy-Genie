@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 
@@ -53,6 +53,19 @@ function App() {
   const [error, setError] = useState('');
   const [adding, setAdding] = useState('');
   const [editingProfile, setEditingProfile] = useState(false);
+  useEffect(() => {
+    if (!token || !order?.order_id || ['DELIVERED', 'CANCELLED'].includes(order.status)) return;
+    const orderId = order.order_id;
+    const timer = setInterval(async () => {
+      try {
+        const response = await fetch(`${API}/api/orders/${orderId}`, { headers: { Authorization: `Bearer ${token}` } });
+        if (!response.ok) return;
+        const current = await response.json();
+        setOrder(previous => previous?.order_id === orderId ? current : previous);
+      } catch { /* Keep the last known state; manual refresh remains available. */ }
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [token, order?.order_id, order?.status]);
   async function api(path, init = {}) {
     const response = await fetch(`${API}${path}`, { ...init, headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init.headers } });
     const data = await response.json().catch(() => ({}));

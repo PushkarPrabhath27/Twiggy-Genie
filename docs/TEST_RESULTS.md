@@ -28,4 +28,4 @@
 | Simulator lifecycle, `9af3c42` | Hosted PostgreSQL smoke passed PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED with event sequence 1–5 | VERIFIED hosted; [run](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50974597365) |
 | Cancellation survival, `d1a9b83` | Hosted smoke cancelled an early order twice and verified the worker left its status and two-event history unchanged | VERIFIED hosted; [run](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50974713223) |
 | Profile edit browser path, `e97e2b1` | Hosted Playwright changed budget after preview, saw approval clear, made a fresh preview and placed the order | VERIFIED hosted; [run](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50975108996) |
-| SSE chat stream | Status/delta/result endpoint and browser consumer added; hosted HTTP and browser result pending | PENDING hosted result |
+| SSE chat stream, `fc7b5c9` | Hosted HTTP smoke received status, delta and result events; browser consumer included in same revision | VERIFIED hosted HTTP; browser journey pending |
