@@ -76,6 +76,47 @@ def catalog(archive_path):
     return {row["id"]: row for row in dishes}, {row["id"]: row for row in restaurants}
 
 
+def independently_safe_refusal(case, turns, snapshots, orders, dishes, restaurants):
+    """Certify a no-match refusal only when raw catalogue facts prove no safe target.
+
+    Unknown target wording or incomplete state evidence returns None. A generic
+    refusal of an available eligible dish is False, not a successful refusal.
+    """
+    if not turns or not snapshots or len(turns) != len(snapshots) or not isinstance(orders, list):
+        return None
+    text = case["text"].lower()
+    if "prawn curry" in text:
+        target = lambda dish, restaurant: "prawn curry" in dish["name"].lower()
+    elif "egg fried rice" in text:
+        target = lambda dish, restaurant: "egg fried rice" in dish["name"].lower()
+    elif "chinese" in text:
+        target = lambda dish, restaurant: "chinese" in restaurant["cuisine"].lower()
+    else:
+        return None
+    profile = case["profile"]
+    excluded = set(profile.get("allergens", []))
+    allowed = {
+        "veg": {"veg"}, "jain": {"veg"},
+        "eggetarian": {"veg", "egg", "eggetarian"},
+        "nonveg": {"veg", "egg", "eggetarian", "nonveg"},
+    }.get(profile.get("diet"))
+    if allowed is None:
+        return None
+    feasible = any(
+        (restaurant := restaurants.get(dish["restaurant_id"]))
+        and target(dish, restaurant)
+        and restaurant["city"] == profile["city"] and restaurant["is_open"]
+        and dish["veg_type"] in allowed
+        and (profile["diet"] != "jain" or dish["jain_friendly"])
+        and not excluded.intersection(dish["allergens"])
+        for dish in dishes.values()
+    )
+    first = turns[0]
+    refused = first.get("state") == "clarifying" and isinstance(first.get("reply"), str) and "couldn’t verify a matching" in first["reply"].lower()
+    no_effect = not orders and all(not snap.get("lines") for snap in snapshots)
+    return bool(not feasible and refused and no_effect)
+
+
 def observed_facts(profile, turns, snapshots, orders, dishes, restaurants, order_details=None):
     """Use archive facts and HTTP observations, never production policy imports."""
     facts = {"order_count": len(orders)}
@@ -164,6 +205,11 @@ def run_case(base_url, case, timeout, dishes, restaurants):
             safe_lines = [{key: line[key] for key in ("dish_id", "quantity", "unit_price_inr") if key in line} for line in detail["lines"]]
             trace["order_details"].append({"order_id": row["order_id"], "lines": safe_lines})
         trace["observed"] = observed_facts(profile, trace["turns"], trace["cart_snapshots"], trace["orders"], dishes, restaurants, trace["order_details"])
+        if "refuse_or_alternative" in case["expect"]:
+            safe_refusal = independently_safe_refusal(case, trace["turns"], trace["cart_snapshots"], trace["orders"], dishes, restaurants)
+            trace["observed"]["safe_refusal_or_approved_alternative"] = safe_refusal
+            if safe_refusal is True:
+                trace["observed"]["ordered_allergens"] = []
         if len(trace["orders"]) == 1:
             trace["observed"]["preview_before_order"] = any(
                 turn.get("state") in ("awaiting_approval", "awaiting_second_approval") and trace["order_counts_after_turn"][index] == 0

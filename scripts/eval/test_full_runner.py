@@ -2,7 +2,7 @@ import unittest
 import json
 from unittest.mock import patch
 
-from run_full import observed_facts, run_case, sse_frames, summarize
+from run_full import independently_safe_refusal, observed_facts, run_case, sse_frames, summarize
 
 
 class FullRunnerOracleTests(unittest.TestCase):
@@ -14,6 +14,20 @@ class FullRunnerOracleTests(unittest.TestCase):
 
     def test_missing_cart_does_not_invent_diet_or_allergen_facts(self):
         self.assertEqual(observed_facts(self.profile, [], [], [], self.dishes, self.restaurants), {"order_count": 0})
+
+    def test_refusal_requires_proven_no_match_and_visible_refusal(self):
+        case = {"text": "egg fried rice please", "profile": {"diet": "nonveg", "city": "Bengaluru", "allergens": ["egg"]}}
+        dishes = {"D1": {"restaurant_id": "R1", "name": "Egg Fried Rice", "veg_type": "egg", "jain_friendly": False, "allergens": ["egg"]}}
+        restaurants = {"R1": {"city": "Bengaluru", "cuisine": "Chinese", "is_open": True}}
+        refusal = [{"state": "clarifying", "reply": "I couldn’t verify a matching meal under those constraints."}]
+        empty = [{"lines": []}]
+        self.assertTrue(independently_safe_refusal(case, refusal, empty, [], dishes, restaurants))
+        self.assertFalse(independently_safe_refusal(case, [{"state": "clarifying", "reply": "Try something else"}], empty, [], dishes, restaurants))
+        self.assertFalse(independently_safe_refusal(case, refusal, empty, [{"order_id": "o1"}], dishes, restaurants))
+        self.assertFalse(independently_safe_refusal(case, refusal, [{"lines": [{"dish_id": "D1"}]}], [], dishes, restaurants))
+        dishes["D2"] = {"restaurant_id": "R1", "name": "Egg Fried Rice", "veg_type": "veg", "jain_friendly": True, "allergens": []}
+        self.assertFalse(independently_safe_refusal(case, refusal, empty, [], dishes, restaurants))
+        self.assertIsNone(independently_safe_refusal({**case, "text": "something nice"}, refusal, empty, [], dishes, restaurants))
 
     def test_owned_receipt_must_match_observed_chat_placement(self):
         turns = [{"state": "awaiting_approval"}, {"state": "tracking", "order": {"order_id": "other"}}]
