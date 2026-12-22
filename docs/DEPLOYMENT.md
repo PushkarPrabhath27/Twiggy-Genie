@@ -16,4 +16,4 @@ The Dockerfile includes the order simulator alongside the API. Both are started 
 4. Exercise `/mcp` with an authenticated external MCP client. A request without a bearer must return 401.
 5. Record the deployed URL, exact revision, migration/seed output, health result and browser evidence in `docs/TEST_RESULTS.md`.
 
-No public endpoint has yet been verified. The local workstation has no Docker CLI, so the image build is pending a hosted build. Hosting account access and project/database provisioning may still be required.
+No public endpoint has yet been verified. The local workstation has no Docker CLI, so the image build is being checked in hosted CI. Railway CLI sign-in succeeded on 2026-12-22, but `railway up -y` exited before project creation with: “Your trial has expired. Please select a plan to continue using Railway.” A Railway plan or another suitable hosting account is required before provisioning PostgreSQL and deploying. No plan was selected and no paid resource was created.

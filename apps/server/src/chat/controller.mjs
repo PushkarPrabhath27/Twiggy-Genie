@@ -93,7 +93,12 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       const call = async (name, args = {}) => {
         if (++calls > maxCalls) throw new Error("Turn tool-call limit reached.");
         const response = await client.callTool({ name, arguments: args });
-        if (response.isError) throw new Error(textOf(response) || `${name} failed`);
+        if (response.isError) {
+          const failure = response.structuredContent?.error;
+          const cause = new Error(failure?.message || `${name} failed`);
+          if (failure?.code) cause.code = failure.code;
+          throw cause;
+        }
         return structuredOf(response);
       };
       const active = pending.get(key);
@@ -154,7 +159,7 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
           const tracked = await call("track_order", {});
           return { reply: `Your latest order ${tracked.order_id} is ${tracked.status}.`, state: "tracking", order: tracked };
         } catch (cause) {
-          if (!String(cause.message).includes('"NOT_FOUND"')) throw cause;
+          if (cause.code !== "NOT_FOUND") throw cause;
           return { reply: "You do not have a simulated order to track yet.", state: "exploring" };
         }
       }

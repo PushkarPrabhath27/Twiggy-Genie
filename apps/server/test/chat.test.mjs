@@ -9,7 +9,7 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   const commerce = {
     searchRestaurants: async (_user, args) => { calls.push(["search_restaurants", args]); return { restaurants: args.query === "dosa" ? [{ id: "R001", dishes: [{ dish_id: "D0001", name: "Dosa" }] }] : [] }; },
     getMenu: async () => ({ dishes: [] }),
-    addToCart: async (_user, args) => { calls.push(["add_to_cart", args]); return { lines: [], total_inr: 0, blockers: [] }; },
+    addToCart: async (_user, args) => { calls.push(["add_to_cart", args]); if (args.dish_id === "D9999") throw Object.assign(new Error("Dish not found."), { code: "NOT_FOUND" }); return { lines: [], total_inr: 0, blockers: [] }; },
     viewCart: async () => ({ lines: [{ name: "Meal", dish_id: "D0001", quantity: 1 }], total_inr: 272, eta_minutes: 18 }),
     previewOrder: async () => { calls.push(["preview_order", {}]); return { lines: [{ name: "Meal", dish_id: "D0001", quantity: 1 }], total_inr: 272, eta_minutes: 18, confirmation_id: "a12345678901234567890", stage: 1 }; },
     placeOrder: async (_user, args) => { calls.push(["place_order", args]); return { order_id: "order", status: "PLACED" }; },
@@ -28,6 +28,8 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   await turn("no peanuts", "allergy");
   assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.operation === "constraints_only" && args.excluded_allergens?.[0] === "peanut"), true);
   assert.equal(calls.some(([name]) => name === "place_order"), false);
+
+  await assert.rejects(turn("add D9999", "missing-id"), (cause) => cause.code === "NOT_FOUND");
 
   calls.length = 0;
   const tracked = await turn("where is my order", "tracking");
