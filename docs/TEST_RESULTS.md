@@ -22,4 +22,4 @@
 | Baseline chat safety | 1 HTTP-backed MCP chat test passed mixed consent, allergy exclusion, strict cap, missing item, quantity words and vegan clarification | VERIFIED locally for stated scope |
 | Workspace test command | `pnpm test` passed after data audit path correction; server 5/5 and policy 5/5 | VERIFIED locally |
 | Constraint and diet hosted smoke, `80e4e78` | PostgreSQL run passed preview invalidation on constraint edit and rejected profile diet relaxation | VERIFIED hosted; [run](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50972540626) |
-| Browser purchase journey | Added Playwright path from profile creation through chat add, preview, approval and tracking; local run skipped purchase without PostgreSQL, onboarding 4/4 passed | PENDING hosted browser run |
+| Browser purchase journey, `adb3d7a` | Hosted Playwright passed profile creation, chat add D2114, ₹272 preview, explicit approval and tracking; onboarding viewports 4/4 | VERIFIED hosted for stated scope; [run](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50972989256) |

@@ -55,9 +55,15 @@ try {
   assert.equal(preview.status, 200);
   assert.equal(preview.value.total_inr, 272);
   assert.ok(preview.value.confirmation_id);
-  const placed = await call("/api/orders", { token, method: "POST", body: { confirmation_id: preview.value.confirmation_id } });
+  const placed = await call("/api/orders", { token, method: "POST", body: { confirmation_id: preview.value.confirmation_id, idempotency_key: "smoke-order-one" } });
   assert.equal(placed.status, 200, JSON.stringify({ status: placed.status, code: placed.value.code, message: placed.value.message }));
   assert.equal(placed.value.status, "PLACED");
+  const retried = await call("/api/orders", { token, method: "POST", body: { confirmation_id: preview.value.confirmation_id, idempotency_key: "smoke-order-one" } });
+  assert.equal(retried.status, 200);
+  assert.deepEqual(retried.value, placed.value);
+  const reusedKey = await call("/api/orders", { token, method: "POST", body: { confirmation_id: "different-confirmation-value-1234567890", idempotency_key: "smoke-order-one" } });
+  assert.equal(reusedKey.status, 400);
+  assert.equal(reusedKey.value.code, "INVALID_CONSTRAINT");
   const replay = await call("/api/orders", { token, method: "POST", body: { confirmation_id: preview.value.confirmation_id } });
   assert.equal(replay.status, 400);
   assert.equal(replay.value.code, "CONFIRMATION_USED");
@@ -134,7 +140,7 @@ try {
   const signedIn = await call("/api/auth/login", { method: "POST", headers: { Origin: origin }, body: { email, password } });
   assert.equal(signedIn.status, 200, JSON.stringify(signedIn.value));
   assert.notEqual(signedIn.setCookie?.split(";", 1)[0], cookie);
-  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "replay denial", "order ownership", "profile edit invalidates preview", "cart constraint edit invalidates preview", "profile diet cannot be relaxed", "20-way single placement", "high-value distinct second approval", "account cookie, CSRF, logout and login"] }) + "\n");
+  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "idempotent retry and key mismatch", "replay denial", "order ownership", "profile edit invalidates preview", "cart constraint edit invalidates preview", "profile diet cannot be relaxed", "20-way single placement", "high-value distinct second approval", "account cookie, CSRF, logout and login"] }) + "\n");
 } finally {
   server.kill("SIGTERM");
   if (server.exitCode === null) await Promise.race([once(server, "exit"), new Promise((resolve) => setTimeout(resolve, 2000))]);

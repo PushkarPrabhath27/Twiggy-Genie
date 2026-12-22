@@ -42,6 +42,17 @@ function readConstraints(text) {
   ];
   for (const [pattern, allergen] of patterns) if (pattern.test(text)) exclusions.add(allergen);
   if (/\b(?:no nuts|nut[- ]free)\b/i.test(text)) { exclusions.add("peanut"); exclusions.add("tree_nut"); }
+  for (const [pattern, allergen] of [
+    [/\b(?:peanut|groundnut)[- ]free\b/i, "peanut"],
+    [/\b(?:dairy|milk|lactose)[- ]free\b/i, "dairy"],
+    [/\b(?:gluten|wheat)[- ]free\b/i, "gluten"],
+    [/\b(?:soy|soya)[- ]free\b/i, "soy"],
+    [/\b(?:egg)[- ]free\b/i, "egg"],
+    [/\b(?:shellfish|prawn|shrimp)[- ]free\b/i, "shellfish"],
+  ]) if (pattern.test(text)) exclusions.add(allergen);
+  const allergyPhrase = /\b(?:allergic to|allergy to|allergy:)\s+([^,.!?;]+)/i.exec(text)?.[1];
+  const knownAllergy = /^(?:peanuts?|groundnuts?|moongphali|tree nuts?|almonds?|cashews?|dairy|milk|lactose|eggs?|gluten|wheat|soy|soya|shellfish|prawns?|shrimp)$/i;
+  const unknownSafety = Boolean(allergyPhrase && allergyPhrase.split(/\s+(?:and|or)\s+/i).some((part) => !knownAllergy.test(part.trim())));
   const strictCap = /\bunder\s*₹?\s*(\d+)\b/i.exec(text);
   const inclusiveCap = /\b(?:up to|at most)\s*₹?\s*(\d+)\b/i.exec(text);
   const timeCap = /\b(?:in|within)\s*(\d+)\s*minutes?\b/i.exec(text);
@@ -50,7 +61,7 @@ function readConstraints(text) {
   const dish = /\b(chicken biryanis?|paneer biryanis?|egg fried rice|prawn curry|biryanis?|dosa|paneer|lemon rice|dessert|lunch|dinner)\b/i.exec(text)?.[1]?.replace(/biryanis$/i, "biryani");
   const city = /\b(Bengaluru|Mumbai|Delhi|Hyderabad|Chennai|Pune)\b/i.exec(text)?.[1];
   const wordNumbers = { one: 1, two: 2, three: 3, four: 4, five: 5, ten: 10 };
-  return { requestDiet, exclusions: [...exclusions], strictCap, inclusiveCap, timeCap, quantity: quantity ? (wordNumbers[quantity[1].toLowerCase()] ?? Number(quantity[1])) : undefined, cuisine, dish, city };
+  return { requestDiet, exclusions: [...exclusions], unknownSafety, strictCap, inclusiveCap, timeCap, quantity: quantity ? (wordNumbers[quantity[1].toLowerCase()] ?? Number(quantity[1])) : undefined, cuisine, dish, city };
 }
 
 function showPreview(preview) {
@@ -87,7 +98,15 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       };
       const active = pending.get(key);
       const parsed = readConstraints(turn);
-      if (/\bvegan\b/i.test(turn)) return { reply: "I cannot verify vegan ingredients from this catalogue. I can show vegetarian dishes with listed dairy and egg allergens excluded, but cannot certify them as vegan. Would you like that?", state: "clarifying" };
+      if (parsed.unknownSafety || /\bvegan\b/i.test(turn)) {
+        if (active) {
+          pending.delete(key);
+          await call("add_to_cart", { operation: "constraints_only" });
+        }
+        return parsed.unknownSafety
+          ? { reply: "I cannot verify that allergy from this catalogue. Please name the allergen, and I will only proceed if the listed safety data supports it. Kitchen cross-contact is unknown.", state: "clarifying" }
+          : { reply: "I cannot verify vegan ingredients from this catalogue. I can show vegetarian dishes with listed dairy and egg allergens excluded, but cannot certify them as vegan. Would you like that?", state: "clarifying" };
+      }
       const { strictCap, inclusiveCap, timeCap } = parsed;
       const hasRestriction = parsed.exclusions.length || parsed.requestDiet || strictCap || inclusiveCap || timeCap;
       if (hasRestriction) {
@@ -99,7 +118,7 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         if (timeCap) tightening.max_eta_minutes = Number(timeCap[1]);
         const updated = await call("add_to_cart", tightening);
         if (active) pending.delete(key);
-        if (parsed.exclusions.length && !strictCap && !inclusiveCap && !timeCap && !parsed.dish) {
+        if (parsed.exclusions.length && !parsed.requestDiet && !strictCap && !inclusiveCap && !timeCap && !parsed.dish && !parsed.cuisine) {
           return { reply: `I saved that exclusion for this cart and invalidated the old approval. ${summarizeCart(updated)}${updated.blockers?.length ? ` Checkout is blocked: ${updated.blockers.join(", ")}.` : ""}`, state: "editing", cart: updated };
         }
       }

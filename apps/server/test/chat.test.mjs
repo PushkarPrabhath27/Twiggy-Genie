@@ -72,5 +72,24 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   calls.length = 0;
   await turn("add D2114", "direct-id");
   assert.equal(calls.find(([name]) => name === "add_to_cart")?.[1]?.quantity, 1);
+
+  calls.length = 0;
+  await turn("jain food, gluten free", "free-form");
+  const safetyEdit = calls.find(([name, args]) => name === "add_to_cart" && args.operation === "constraints_only");
+  assert.equal(safetyEdit?.[1]?.request_diet, "jain");
+  assert.deepEqual(safetyEdit?.[1]?.excluded_allergens, ["gluten"]);
+  assert.equal(calls.find(([name]) => name === "search_restaurants")?.[1]?.allergens?.[0], "gluten");
+
+  calls.length = 0;
+  const unknownAllergy = await turn("I am allergic to sesame", "unknown-allergy");
+  assert.equal(unknownAllergy.state, "clarifying");
+  assert.equal(calls.length, 0);
+
+  calls.length = 0;
+  await turn("place order", "unknown-after-preview");
+  await turn("I am allergic to sesame", "unknown-after-preview");
+  await turn("yes", "unknown-after-preview");
+  assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.operation === "constraints_only"), true);
+  assert.equal(calls.some(([name]) => name === "place_order"), false);
 });
 

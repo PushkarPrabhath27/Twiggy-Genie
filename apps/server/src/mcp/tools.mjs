@@ -6,7 +6,7 @@ const searchInput = z.object({ query: z.string().optional(), cuisine: z.string()
 const idInput = z.object({ restaurant_id: z.string().regex(/^R\d{3}$/) });
 const addInput = z.object({ dish_id: z.string().regex(/^D\d{4}$/).optional(), quantity: z.number().int().nonnegative().max(99).optional(), operation: z.enum(["add", "set", "remove", "constraints_only"]).optional(), expected_cart_version: z.number().int().nonnegative().optional(), max_total_inr: z.number().int().nonnegative().optional(), max_eta_minutes: z.number().int().positive().optional(), request_diet: z.enum(["veg", "jain", "eggetarian", "nonveg"]).optional(), excluded_allergens: z.array(z.string()).optional() });
 const orderIdInput = z.object({ order_id: z.string().uuid() });
-const placeInput = z.object({ confirmation_id: z.string().min(16).max(256) });
+const placeInput = z.object({ confirmation_id: z.string().min(16).max(256), idempotency_key: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/).optional() });
 
 function result(value) {
   const structuredContent = value && typeof value === "object" ? value : { value };

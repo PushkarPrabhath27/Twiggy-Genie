@@ -196,11 +196,25 @@ export function createCommerce(pool) {
     });
   }
 
-  async function placeOrder(userId, { confirmation_id }) {
+  async function placeOrder(userId, { confirmation_id, idempotency_key } = {}) {
     if (typeof confirmation_id !== "string" || confirmation_id.length < 20) throw error("INVALID_CONFIRMATION", "A valid confirmation is required.");
+    if (idempotency_key !== undefined && (typeof idempotency_key !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(idempotency_key))) throw error("INVALID_CONSTRAINT", "Idempotency key must be 8–128 URL-safe characters.");
     return transaction(async (db) => {
       const hash = digest(confirmation_id).toString("hex");
       const userProfile = await profile(userId, db, true);
+      // The profile lock serializes same-user redemption and key lookup. Check
+      // before creating a fresh active cart after a successful placement.
+      if (idempotency_key) {
+        const prior = (await db.query("SELECT payload_hash,response FROM idempotency_records WHERE user_id=$1 AND operation='place_order' AND idempotency_key=$2", [userId, idempotency_key])).rows[0];
+        if (prior) {
+          if (!prior.payload_hash.equals(digest(confirmation_id))) throw error("INVALID_CONSTRAINT", "Idempotency key was used for another confirmation.");
+          return prior.response;
+        }
+      }
+      const saveResult = async (response) => {
+        if (idempotency_key) await db.query("INSERT INTO idempotency_records(user_id,operation,idempotency_key,payload_hash,response,expires_at) VALUES($1,'place_order',$2,$3,$4,now()+interval '1 day')", [userId, idempotency_key, digest(confirmation_id), JSON.stringify(response)]);
+        return response;
+      };
       const lookup = await db.query("SELECT cart_id FROM previews WHERE user_id=$1 AND snapshot->>'token_hash'=$2", [userId, hash]);
       if (!lookup.rows[0]) throw error("INVALID_CONFIRMATION", "Confirmation unavailable.");
       const cart = await currentCart(userId, db, true);
@@ -217,13 +231,13 @@ export function createCommerce(pool) {
       if (preview.stage === 1 && current.total_inr > 2000) {
         const second = capability();
         await db.query("INSERT INTO previews(user_id,cart_id,cart_version,snapshot,expires_at,stage) VALUES($1,$2,$3,$4,now()+interval '5 minutes',2)", [userId, cart.id, cart.version, JSON.stringify({ ...preview.snapshot, token_hash: digest(second).toString("hex") })]);
-        return { code: "SECOND_CONFIRMATION_REQUIRED", confirmation_id: second, total_inr: current.total_inr, approval_stage: 2 };
+        return saveResult({ code: "SECOND_CONFIRMATION_REQUIRED", confirmation_id: second, total_inr: current.total_inr, approval_stage: 2 });
       }
       const order = (await db.query("INSERT INTO orders(user_id,status,total_inr,address_snapshot) VALUES($1,'PLACED',$2,$3) RETURNING *", [userId, current.total_inr, userProfile.address_label])).rows[0];
       for (const line of current.lines) await db.query("INSERT INTO order_lines(order_id,dish_id,dish_name,restaurant_id,quantity,unit_price_inr) VALUES($1,$2,$3,$4,$5,$6)", [order.id, line.dish_id, line.name, line.restaurant_id, line.quantity, line.price_inr]);
       await db.query("INSERT INTO order_events(order_id,sequence,status) VALUES($1,1,'PLACED')", [order.id]);
       await db.query("UPDATE carts SET status='ordered',version=version+1 WHERE id=$1", [cart.id]);
-      return { order_id: order.id, status: order.status, total_inr: order.total_inr };
+      return saveResult({ order_id: order.id, status: order.status, total_inr: order.total_inr });
     });
   }
 
