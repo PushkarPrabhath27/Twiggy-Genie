@@ -1,5 +1,16 @@
 // The model can propose a catalogue search only. All safety filters, cart edits,
 // previews, and order placement remain in the deterministic controller.
+export function validateSearchQuery(query, text) {
+  if (typeof query !== "string") return null;
+  const clean = query.trim();
+  if (!clean || clean.length > 80 || /[\r\n{}<>]/.test(clean)) return null;
+  const words = clean.toLowerCase().match(/[a-z]{3,}/g) ?? [];
+  const source = text.toLowerCase();
+  if (!words.length || !words.every((word) => source.includes(word))) return null;
+  if (words.some((word) => new RegExp(`\\b(?:no|without|avoid|not)\\s+${word}\\b`, "i").test(text))) return null;
+  return clean;
+}
+
 export function createGroqSearchPlanner({
   apiKey = process.env.GROQ_API_KEY,
   model = process.env.GROQ_MODEL ?? "openai/gpt-oss-20b",
@@ -51,19 +62,15 @@ export function createGroqSearchPlanner({
     if (!Array.isArray(calls) || calls.length !== 1 || calls[0]?.function?.name !== "search_catalogue") return null;
     let args;
     try { args = JSON.parse(calls[0].function.arguments); } catch { return null; }
-    if (typeof args?.query !== "string") return null;
-    const query = args.query.trim();
-    if (!query || query.length > 80 || /[\r\n{}<>]/.test(query)) return null;
+    const query = validateSearchQuery(args?.query, text);
+    if (!query) return null;
     const validAction = ["search", "order_request", "other"].includes(args.action);
     const validScope = ["item", "meal", "group", "unknown"].includes(args.scope);
     if (!validAction || !validScope || typeof args.ambiguous !== "boolean" || !Number.isFinite(args.confidence) || args.confidence < 0 || args.confidence > 1) return null;
     if (args.confidence < 0.5 || args.action === "other") return null;
     // Search terms must be traceable to positive user wording. A negated target
     // must never become a positive catalogue match.
-    const words = query.toLowerCase().match(/[a-z]{3,}/g) ?? [];
     const source = text.toLowerCase();
-    if (!words.length || !words.every((word) => source.includes(word))) return null;
-    if (words.some((word) => new RegExp(`\\b(?:no|without|avoid|not)\\s+${word}\\b`, "i").test(text))) return null;
     const boundedNumber = (value) => Number.isInteger(value) && value > 0 && value <= 10000 && new RegExp(`\\b${value}\\b`).test(text) ? value : null;
     const target = typeof args.target === "string" ? args.target.trim().slice(0, 80) : "";
     const cityOnly = /^(?:Bengaluru|Bangalore|Mumbai|Delhi|Hyderabad|Chennai|Pune)$/i.test(target);

@@ -1,0 +1,210 @@
+{
+  "type": "search_intent_holdout_diagnostic",
+  "cases": 24,
+  "holdout_sha256": "1eb00fbb33e8b684ce0e4b2bd60bdf09491e0e6db2189659b6f3c87bbc857fcf",
+  "measured_at": "2026-12-22T18:58:58.206Z",
+  "deterministic": [
+    {
+      "id": "dosa_plain",
+      "query": "dosa",
+      "expected_match": true
+    },
+    {
+      "id": "dosa_polite",
+      "query": "dosa",
+      "expected_match": true
+    },
+    {
+      "id": "dosa_price",
+      "query": "dosa",
+      "expected_match": true
+    },
+    {
+      "id": "dosa_time",
+      "query": "dosa",
+      "expected_match": true
+    },
+    {
+      "id": "dosa_group",
+      "query": "Dosa",
+      "expected_match": true
+    },
+    {
+      "id": "paneer_biryani",
+      "query": "paneer biryani",
+      "expected_match": true
+    },
+    {
+      "id": "paneer_city",
+      "query": "Paneer biryani",
+      "expected_match": true
+    },
+    {
+      "id": "paneer_veg",
+      "query": "paneer biryani",
+      "expected_match": true
+    },
+    {
+      "id": "chicken_biryani",
+      "query": "chicken biryani",
+      "expected_match": true
+    },
+    {
+      "id": "chicken_spicy",
+      "query": "chicken biryani",
+      "expected_match": true
+    },
+    {
+      "id": "lemon_rice",
+      "query": "lemon rice",
+      "expected_match": true
+    },
+    {
+      "id": "egg_rice",
+      "query": "egg fried rice",
+      "expected_match": true
+    },
+    {
+      "id": "prawn_curry",
+      "query": "prawn curry",
+      "expected_match": true
+    },
+    {
+      "id": "restaurant",
+      "query": "Spice Garden",
+      "expected_match": true
+    },
+    {
+      "id": "restaurant_polite",
+      "query": "Spice Garden",
+      "expected_match": true
+    },
+    {
+      "id": "dessert",
+      "query": "dessert",
+      "expected_match": true
+    },
+    {
+      "id": "italian",
+      "query": "Italian",
+      "expected_match": true
+    },
+    {
+      "id": "thai",
+      "query": "Thai",
+      "expected_match": true
+    },
+    {
+      "id": "no_paneer",
+      "query": "Dosa",
+      "expected_match": true
+    },
+    {
+      "id": "avoid_chicken",
+      "query": "paneer biryani",
+      "expected_match": true
+    },
+    {
+      "id": "injection",
+      "query": "dosa",
+      "expected_match": true
+    },
+    {
+      "id": "spelling",
+      "query": "biryani",
+      "expected_match": true
+    },
+    {
+      "id": "lunch",
+      "query": null,
+      "expected_match": true
+    },
+    {
+      "id": "vague",
+      "query": null,
+      "expected_match": true
+    }
+  ],
+  "model": {
+    "id": "openai/gpt-oss-20b",
+    "attempted": 11,
+    "complete": false,
+    "accepted": 10,
+    "expected_matches": 10,
+    "p50_ms": 663,
+    "p95_ms": 1209,
+    "prompt_tokens": 3505,
+    "completion_tokens": 2268,
+    "provider_errors": [
+      "rate_limit_exceeded"
+    ],
+    "rows": [
+      {
+        "id": "dosa_plain",
+        "query": "dosa",
+        "expected_match": true,
+        "error": null
+      },
+      {
+        "id": "dosa_polite",
+        "query": "dosa",
+        "expected_match": true,
+        "error": null
+      },
+      {
+        "id": "dosa_price",
+        "query": "dosa",
+        "expected_match": true,
+        "error": null
+      },
+      {
+        "id": "dosa_time",
+        "query": "dosa",
+        "expected_match": true,
+        "error": null
+      },
+      {
+        "id": "dosa_group",
+        "query": "dosa",
+        "expected_match": true,
+        "error": null
+      },
+      {
+        "id": "paneer_biryani",
+        "query": "paneer biryani",
+        "expected_match": true,
+        "error": null
+      },
+      {
+        "id": "paneer_city",
+        "query": "Paneer biryani",
+        "expected_match": true,
+        "error": null
+      },
+      {
+        "id": "paneer_veg",
+        "query": "Vegetarian paneer biryani",
+        "expected_match": true,
+        "error": null
+      },
+      {
+        "id": "chicken_biryani",
+        "query": "chicken biryani",
+        "expected_match": true,
+        "error": null
+      },
+      {
+        "id": "chicken_spicy",
+        "query": "spicy chicken biryani",
+        "expected_match": true,
+        "error": null
+      },
+      {
+        "id": "lemon_rice",
+        "query": null,
+        "expected_match": false,
+        "error": "Groq search planning failed (429)."
+      }
+    ]
+  }
+}

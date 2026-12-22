@@ -2,7 +2,7 @@ import unittest
 import json
 from unittest.mock import patch
 
-from run_full import observed_facts, run_case, summarize
+from run_full import observed_facts, run_case, sse_frames, summarize
 
 
 class FullRunnerOracleTests(unittest.TestCase):
@@ -34,27 +34,34 @@ class FullRunnerOracleTests(unittest.TestCase):
         self.assertEqual(facts["ordered_allergens"], ["egg"])
 
     def test_http_observation_gate_distinguishes_oracle_gap(self):
-        complete = [{"status": "OBSERVED", "score": {"passed": False}, "request": "same", "full_task_ms": 100 + i, "turns": [{"elapsed_ms": 10 + i}]} for i in range(40)]
+        complete = [{"status": "OBSERVED", "score": {"passed": False}, "request": "same", "full_task_ms": 100 + i, "turns": [{"elapsed_ms": 10 + i, "first_visible_ms": 5 + i, "tool_calls": 2}]} for i in range(40)]
         self.assertEqual(summarize("x", "hash", complete, "trace", True)["exit_code"], 2)
         metrics = summarize("x", "hash", complete, "trace", True)
         self.assertEqual(metrics["p50_full_task_ms"], 119)
         self.assertEqual(metrics["p95_full_task_ms"], 137)
         self.assertEqual(metrics["template_counts"]["same"]["cases"], 40)
+        self.assertEqual(metrics["mean_mcp_calls_per_observed_case"], 2)
+        self.assertEqual(metrics["mean_first_visible_ms"], 24.5)
         self.assertEqual(summarize("x", "hash", complete[:-1], "trace", True)["exit_code"], 1)
         complete[0] = {"status": "ERROR", "score": None}
         self.assertEqual(summarize("x", "hash", complete, "trace", True)["strict_status"], "BLOCKED_HTTP_OBSERVATION")
         self.assertEqual(summarize("x", "hash", complete, "trace", True)["exit_code"], 1)
 
+    def test_sse_frames_parse_status_delta_and_result(self):
+        frames = list(sse_frames([b'event: status\n', b'data: {"phase":"checking_menu"}\n', b'\n', b'event: delta\n', b'data: {"text":"Hi"}\n', b'\n', b'event: result\n', b'data: {"reply":"Hi","tool_calls":1}\n', b'\n']))
+        self.assertEqual([event for event, _ in frames], ["status", "delta", "result"])
+        self.assertEqual(frames[-1][1]["tool_calls"], 1)
+
     def test_trace_projects_only_safe_fields(self):
         responses = iter([
             (200, {"token": "secret-bearer"}, 1, None),
-            (200, {"state": "tracking", "reply": "private address", "order": {"order_id": "o1", "status": "PLACED", "confirmation_id": "secret-capability"}}, 1, None),
             (200, {"lines": [{"dish_id": "D1", "quantity": 1, "name": "private address"}], "total_inr": 100}, 1, None),
             (200, {"orders": [{"order_id": "o1", "status": "PLACED", "total_inr": 100, "address": "private address"}]}, 1, None),
             (200, {"lines": [{"dish_id": "D1", "quantity": 1, "dish_name": "private address", "confirmation_id": "secret-capability"}]}, 1, None),
         ])
         case = {"id": 1, "profile": {"diet": "veg", "city": "Bengaluru", "address": "private address"}, "text": "dosa", "expect": {"confirm_before_order": True}}
-        with patch("run_full.request", side_effect=lambda *args, **kwargs: next(responses)):
+        chat = (200, {"state": "tracking", "reply": "private address", "order": {"order_id": "o1", "status": "PLACED", "confirmation_id": "secret-capability"}, "tool_calls": 1, "tool_sequence": ["place_order"]}, 1, 0.5, None)
+        with patch("run_full.request", side_effect=lambda *args, **kwargs: next(responses)), patch("run_full.request_chat_stream", return_value=chat):
             trace = run_case("http://example", case, 1, self.dishes, self.restaurants)
         serialized = json.dumps(trace)
         for secret in ("secret-bearer", "secret-capability", "private address", "confirmation_id"):
