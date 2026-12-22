@@ -23,3 +23,4 @@
 | Workspace test command | `pnpm test` passed after data audit path correction; server 5/5 and policy 5/5 | VERIFIED locally |
 | Constraint and diet hosted smoke, `80e4e78` | PostgreSQL run passed preview invalidation on constraint edit and rejected profile diet relaxation | VERIFIED hosted; [run](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50972540626) |
 | Browser purchase journey, `adb3d7a` | Hosted Playwright passed profile creation, chat add D2114, ₹272 preview, explicit approval and tracking; onboarding viewports 4/4 | VERIFIED hosted for stated scope; [run](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50972989256) |
+| Idempotent placement and latest-order chat, `eb42fcf` | Hosted smoke passed same-key receipt retry, changed-payload denial and authenticated MCP chat tracking of the latest owned order | VERIFIED hosted for stated scope; [run](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50973657710) |

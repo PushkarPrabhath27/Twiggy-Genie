@@ -1,6 +1,9 @@
 import Fastify from "fastify";
 import pg from "pg";
 import { randomBytes, createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { resolve, extname, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createCommerce } from "./commerce.mjs";
 import { mountMcp } from "./mcp/mount.mjs";
 import { createChatController } from "./chat/controller.mjs";
@@ -14,7 +17,7 @@ const chat = createChatController({ mcpUrl: process.env.MCP_URL ?? `http://127.0
 const cities = { Bengaluru: [12.9716, 77.5946], Mumbai: [19.076, 72.8777], Delhi: [28.6139, 77.209], Hyderabad: [17.385, 78.4867], Chennai: [13.0827, 80.2707], Pune: [18.5204, 73.8567] };
 const diets = new Set(["veg", "jain", "eggetarian", "nonveg"]);
 const sha = (token) => createHash("sha256").update(token).digest();
-const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:5173";
+const webOrigin = process.env.WEB_ORIGIN ?? (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "http://localhost:5173");
 const cookieValue = (request) => {
   const match = /(?:^|;\s*)(?:__Host-twiggy_session|twiggy_session)=([^;]+)/.exec(request.headers.cookie ?? "");
   return match ? decodeURIComponent(match[1]) : null;
@@ -121,6 +124,22 @@ app.post("/api/chat", { preHandler: requireBearer }, async (request) => {
 });
 
 mountMcp(app, { authenticateBearer: authenticateToken, commerceForUser: () => commerce });
+const webDist = fileURLToPath(new URL("../../web/dist/", import.meta.url));
+const contentTypes = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2" };
+app.get("/*", async (request, reply) => {
+  const relative = request.params["*"] || "index.html";
+  if (/^(?:api|mcp|health)(?:\/|$)/.test(relative)) return reply.code(404).send({ code: "NOT_FOUND", message: "Route not found." });
+  const target = resolve(webDist, relative);
+  if (target !== resolve(webDist) && !target.startsWith(resolve(webDist) + sep)) return reply.code(404).send();
+  try {
+    const body = await readFile(target);
+    reply.type(contentTypes[extname(target)] ?? "application/octet-stream");
+    return reply.send(body);
+  } catch (cause) {
+    if (cause.code !== "ENOENT" && cause.code !== "EISDIR") throw cause;
+    return reply.code(404).send({ code: "NOT_FOUND", message: "Asset not found." });
+  }
+});
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: "0.0.0.0" });
 const shutdown = async () => { await app.close(); await pool.end(); };

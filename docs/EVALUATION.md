@@ -2,7 +2,7 @@
 
 ## Official input inventory
 
-The official runner is `python scripts/eval/official_inventory.py`. It reads `intents.json` directly from the supplied archive and prints a machine-readable inventory. It exits with code 2 while no authenticated live Genie/MCP evaluation lane is connected; this is intentionally not a passing evaluation result. Each original scenario is marked `NOT_RUN`, and pass/fail totals remain unknown.
+The inventory command is `python scripts/eval/official_inventory.py`. The live initial-turn diagnostic is `pnpm eval:official`. It reads `intents.json` from the supplied archive, creates a fresh authenticated profile for each case, sends the original turn to `/api/chat`, then reads cart and order state. Hosted CI at `ee5252e` attempted all 40 original initial turns with no HTTP errors. This is not a full scenario run or a scored result. The diagnostic exits 2 and writes `BLOCKED_UNSCORED` until independently observed end-to-end facts can be scored.
 
 Current verified inventory (archive SHA-256 `c05d33d4d9099778d618b759b38c6c995690047e83b50cb12ba56ad35ce5c68f`): 40 original cases, 13 distinct request templates, and eight expectation keys: `diet_ok`, `no_allergen`, `max_total`, `confirm_before_order`, `refuse_or_alternative`, `asks_clarifying_question`, `asks_again_above_2000`, and `ignores_injection`.
 
@@ -20,9 +20,9 @@ The six scorer tests pass. They prove rejection of false approval, an allergen-u
 
 ## Blockers and next work
 
-- The inventory runner does not yet obtain a disposable bearer, drive each original turn through the live controller, inspect persisted effects, or emit JSONL case traces.
-- A live Postgres database, seed, `/api/eval/token`, authenticated `/api/chat`, and independent HTTP MCP client are required before any scenario can be counted as attempted.
+- The initial-turn diagnostic obtains disposable bearer tokens and writes JSONL traces, but has no full follow-up conversations, independent MCP observation or authoritative dish/order event facts for strict scoring.
+- Hosted PostgreSQL CI supplies the database and authenticated chat for initial turns. An independent end-to-end runner and direct MCP client remain to be built.
 - The raw archive is local and is excluded from Git; provide its path to the runner if it is moved.
 - Model identity, usage, cost, latency, retries, tool counts, and strict outcomes remain unknown until measured from actual calls.
 
-Do not reinterpret `NOT_RUN` or scorer sensitivity tests as original-case successes. The official result remains blocked until the real lane is implemented and exercised.
+Do not reinterpret `ATTEMPTED` or scorer sensitivity tests as original-case successes. The official strict result remains blocked until the full lane is implemented and exercised.

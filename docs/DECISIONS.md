@@ -14,7 +14,7 @@
 
 ## Approval state
 
-**Problem:** approval must refer to an exact preview and later user event. **Choice:** controller holds a pending confirmation keyed by user and conversation and only invokes placement on a later explicit affirmative. **Evidence:** code path implemented; no end-to-end test yet. **Known trade-off:** current map is volatile and unsuitable for restart/multi-instance. **Revisit before release:** persist owner-scoped state and add replay/concurrency verification.
+**Problem:** approval must refer to an exact preview and later user event. **Choice:** controller holds a pending confirmation keyed by user and conversation, strips the capability from chat responses, and only invokes placement on a later explicit affirmative. **Evidence:** HTTP-backed chat safety test passes mixed edit and allergy invalidation; hosted commerce smoke verifies replay denial and one order under 20 concurrent attempts. **Known trade-off:** current map is volatile and unsuitable for restart/multi-instance. **Revisit before release:** persist owner-scoped state and add turn replay fences.
 
 ## Workspace runtime
 

@@ -1,0 +1,13 @@
+.git
+.github
+.env*
+**/node_modules
+**/dist
+**/__pycache__
+**/*.pyc
+*.zip
+Twiggy-Genie-Codex-Portfolio.md
+test-results
+playwright-report
+scripts/eval/reports
+.codex
