@@ -25,6 +25,12 @@ for (const width of [320, 390]) {
     await expect(summary).toBeVisible();
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByRole("button", { name: "Close order summary" }).last()).toBeFocused();
+    await expect(summary).toHaveAttribute("role", "dialog");
+    await expect(summary).toHaveAttribute("aria-modal", "true");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Close order summary" }).last()).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByRole("button", { name: "Close order summary" }).last()).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(summary).toBeHidden();
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
