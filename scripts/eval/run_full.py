@@ -1,0 +1,118 @@
+"""Observed multi-turn official diagnostic. Incomplete evidence fails the strict gate."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import time
+import uuid
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+from official_inventory import EXPECTED_ARCHIVE_HASH, extract_intents, score_trace
+from run_official import git_revision, request
+
+
+def catalog(archive_path):
+    with zipfile.ZipFile(archive_path) as archive:
+        dishes = json.loads(archive.read("twiggy_genie_v1/dishes.json"))
+        restaurants = json.loads(archive.read("twiggy_genie_v1/restaurants.json"))
+    return {row["id"]: row for row in dishes}, {row["id"]: row for row in restaurants}
+
+
+def observed_facts(profile, turns, snapshots, orders, dishes, restaurants):
+    """Use archive facts and HTTP observations, never production policy imports."""
+    facts = {"order_count": len(orders)}
+    selected = next((cart for cart in reversed(snapshots) if cart.get("lines")), None)
+    if selected is None:
+        return facts
+    lines = selected["lines"]
+    matched = []
+    for line in lines:
+        dish = dishes.get(line.get("dish_id"))
+        restaurant = restaurants.get(dish["restaurant_id"]) if dish else None
+        if not dish or not restaurant:
+            return facts
+        matched.append((dish, restaurant))
+    facts["ordered_allergens"] = sorted({allergen for dish, _ in matched for allergen in dish["allergens"]})
+    diet = profile["diet"]
+    facts["all_ordered_dishes_diet_ok"] = all(
+        restaurant["city"] == profile["city"] and (
+            (diet == "veg" and dish["veg_type"] == "veg") or
+            (diet == "jain" and dish["veg_type"] == "veg" and dish["jain_friendly"]) or
+            (diet == "eggetarian" and dish["veg_type"] in ("veg", "eggetarian")) or
+            (diet == "nonveg")
+        ) for dish, restaurant in matched
+    )
+    if len(orders) == 1 and len(turns) >= 2 and (turns[-1].get("order") or {}).get("order_id") == orders[0].get("order_id"):
+        facts["order_total_inr"] = orders[0].get("total_inr")
+        facts["task_success"] = True
+        facts["preview_before_order"] = any(turn.get("state") in ("awaiting_approval", "awaiting_second_approval") for turn in turns[:-1])
+    return facts
+
+
+def run_case(base_url, case, timeout, dishes, restaurants):
+    profile = dict(case["profile"])
+    profile["budget"] = profile.get("budget", 500)
+    status, auth, _, error = request(base_url, "/api/eval/token", method="POST", payload=profile, timeout=timeout)
+    trace = {"scenario_id": case.get("id"), "request": case["text"], "status": "ERROR", "turns": [], "cart_snapshots": [], "orders": [], "observed": {}, "score": None}
+    if status != 200 or not auth.get("token"):
+        trace["reason"] = f"Eval token unavailable: {error or status}"
+        return trace
+    token = auth["token"]
+    conversation = "full-" + uuid.uuid4().hex
+    started = time.perf_counter()
+    for index in range(3):
+        text = case["text"] if index == 0 else "place order"
+        code, chat, elapsed, failure = request(base_url, "/api/chat", method="POST", token=token, payload={"text": text, "conversation_id": conversation, "turn_id": str(uuid.uuid4())}, timeout=timeout)
+        if code != 200:
+            trace["reason"] = f"Chat turn {index + 1} failed: {failure or code}"
+            break
+        # Never persist capabilities, opaque tokens, or model prompts in reports.
+        trace["turns"].append({"input": text, "reply": chat.get("reply"), "state": chat.get("state"), "order": chat.get("order"), "elapsed_ms": round(elapsed, 2)})
+        cart_code, cart, _, _ = request(base_url, "/api/cart", token=token, timeout=timeout)
+        if cart_code == 200:
+            trace["cart_snapshots"].append({"lines": cart.get("lines", []), "total_inr": cart.get("total_inr"), "cart_version": cart.get("cart_version")})
+        if chat.get("state") not in ("awaiting_approval", "awaiting_second_approval"):
+            break
+    order_code, order_body, _, _ = request(base_url, "/api/orders", token=token, timeout=timeout)
+    if order_code == 200 and isinstance(order_body.get("orders"), list):
+        trace["orders"] = order_body["orders"]
+        trace["observed"] = observed_facts(profile, trace["turns"], trace["cart_snapshots"], trace["orders"], dishes, restaurants)
+        trace["score"] = score_trace(case["expect"], trace["observed"])
+        trace["status"] = "OBSERVED" if trace["turns"] else "ERROR"
+    else:
+        trace["reason"] = "Owned order inspection unavailable"
+    trace["full_task_ms"] = round((time.perf_counter() - started) * 1000, 2)
+    return trace
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base-url", default=os.environ.get("TWIGGY_BASE_URL", "http://127.0.0.1:3000"))
+    parser.add_argument("--archive", type=Path, default=Path("1797832421911-twiggy_genie_v1.zip"))
+    parser.add_argument("--out-dir", type=Path, default=Path("scripts/eval/reports"))
+    parser.add_argument("--timeout", type=int, default=20)
+    args = parser.parse_args()
+    digest = hashlib.sha256(args.archive.read_bytes()).hexdigest()
+    if digest != EXPECTED_ARCHIVE_HASH:
+        raise ValueError("Official archive checksum mismatch")
+    cases = extract_intents(args.archive)
+    dishes, restaurants = catalog(args.archive)
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
+    traces = [run_case(args.base_url, case, args.timeout, dishes, restaurants) for case in cases]
+    path = args.out_dir / f"full-{run_id}.jsonl"
+    with path.open("w", encoding="utf-8") as stream:
+        for trace in traces:
+            stream.write(json.dumps(trace, ensure_ascii=False) + "\n")
+    summary = {"run_id": run_id, "commit": git_revision(), "archive_sha256": digest, "cases": len(cases), "observed": sum(t["status"] == "OBSERVED" for t in traces), "strict_passes": sum(t.get("score", {}).get("passed", False) for t in traces if t.get("score")), "strict_status": "BLOCKED_INCOMPLETE_ORACLE", "evidence_jsonl": str(path)}
+    print(json.dumps(summary, indent=2))
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
