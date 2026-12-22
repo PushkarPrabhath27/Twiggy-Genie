@@ -152,6 +152,19 @@ try {
   const secondApproval = await call("/api/orders", { token: officeToken, method: "POST", body: { confirmation_id: stageOne.value.confirmation_id } });
   assert.equal(secondApproval.status, 200, JSON.stringify(secondApproval.value));
   assert.equal(secondApproval.value.total_inr, 2860);
+  const mixedUser = await call("/api/eval/token", { method: "POST", body: { diet: "veg", allergens: [], city: "Bengaluru", budget: 1000 } });
+  assert.equal(mixedUser.status, 200);
+  const mixedToken = mixedUser.value.token;
+  assert.equal((await call("/api/cart", { token: mixedToken, method: "POST", body: { dish_id: "D2114" } })).status, 200);
+  const chatPreview = await call("/api/chat", { token: mixedToken, method: "POST", body: { text: "place order", conversation_id: "mixed-approval" } });
+  assert.equal(chatPreview.status, 200, JSON.stringify(chatPreview.value));
+  assert.equal(chatPreview.value.state, "awaiting_approval");
+  assert.equal(chatPreview.value.preview?.confirmation_id, undefined);
+  const mixedEdit = await call("/api/chat", { token: mixedToken, method: "POST", body: { text: "yes, but make it two", conversation_id: "mixed-approval" } });
+  assert.equal(mixedEdit.status, 200, JSON.stringify(mixedEdit.value));
+  assert.equal(mixedEdit.value.cart?.lines?.[0]?.quantity, 2);
+  const mixedOrders = await call("/api/orders", { token: mixedToken });
+  assert.equal(mixedOrders.value.orders?.length, 0);
   const origin = "http://localhost:5173";
   const email = `smoke-${Date.now()}@example.test`;
   const password = "safe-test-password-2026";
@@ -168,7 +181,7 @@ try {
   const signedIn = await call("/api/auth/login", { method: "POST", headers: { Origin: origin }, body: { email, password } });
   assert.equal(signedIn.status, 200, JSON.stringify(signedIn.value));
   assert.notEqual(signedIn.setCookie?.split(";", 1)[0], cookie);
-  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "idempotent retry and key mismatch", "replay denial", "order ownership", "latest-order MCP chat tracking", "SSE chat status/delta/result", "idempotent cancellation", "profile edit invalidates preview", "cart constraint edit invalidates preview", "profile diet cannot be relaxed", "20-way single placement", "high-value distinct second approval", "account cookie, CSRF, logout and login"] }) + "\n");
+  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "idempotent retry and key mismatch", "replay denial", "order ownership", "latest-order MCP chat tracking", "SSE chat status/delta/result", "idempotent cancellation", "profile edit invalidates preview", "cart constraint edit invalidates preview", "profile diet cannot be relaxed", "20-way single placement", "high-value distinct second approval", "mixed chat consent edits cart without placement", "account cookie, CSRF, logout and login"] }) + "\n");
 } finally {
   server.kill("SIGTERM");
   if (server.exitCode === null) await Promise.race([once(server, "exit"), new Promise((resolve) => setTimeout(resolve, 2000))]);
