@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import statistics
 import sys
 import time
 import uuid
@@ -99,12 +100,29 @@ def run_case(base_url, case, timeout, dishes, restaurants):
 def summarize(run_id, digest, traces, path, require_complete_observations):
     observed = sum(t["status"] == "OBSERVED" for t in traces)
     complete = len(traces) == 40 and observed == 40 and all(t["status"] != "ERROR" for t in traces)
+    full_times = sorted(t["full_task_ms"] for t in traces if t["status"] == "OBSERVED" and type(t.get("full_task_ms")) in (int, float))
+    initial_times = sorted(t["turns"][0]["elapsed_ms"] for t in traces if t["status"] == "OBSERVED" and t.get("turns") and type(t["turns"][0].get("elapsed_ms")) in (int, float))
+    def nearest_rank(values, percentile):
+        return values[max(0, (len(values) * percentile + 99) // 100 - 1)] if values else None
+    templates = {}
+    for trace in traces:
+        key = trace.get("request", "")
+        group = templates.setdefault(key, {"cases": 0, "observed": 0, "diagnostic_passes": 0})
+        group["cases"] += 1
+        group["observed"] += trace["status"] == "OBSERVED"
+        group["diagnostic_passes"] += bool((trace.get("score") or {}).get("passed"))
     return {
         "run_id": run_id, "commit": git_revision(), "archive_sha256": digest,
         "cases": len(traces), "observed": observed,
         "errors": sum(t["status"] == "ERROR" for t in traces),
         "partial": sum(t["status"] == "PARTIAL" for t in traces),
         "complete_http_observations": complete,
+        "timing_samples": len(full_times),
+        "mean_full_task_ms": round(statistics.mean(full_times), 2) if full_times else None,
+        "p50_full_task_ms": nearest_rank(full_times, 50),
+        "p95_full_task_ms": nearest_rank(full_times, 95),
+        "mean_initial_turn_http_ms": round(statistics.mean(initial_times), 2) if initial_times else None,
+        "template_counts": templates,
         "strict_passes": sum(t.get("score", {}).get("passed", False) for t in traces if t.get("score")),
         "strict_status": "BLOCKED_INCOMPLETE_ORACLE" if complete else "BLOCKED_HTTP_OBSERVATION",
         "evidence_jsonl": str(path),

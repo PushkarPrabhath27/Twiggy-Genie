@@ -28,8 +28,12 @@ class FullRunnerOracleTests(unittest.TestCase):
         self.assertEqual(facts["ordered_allergens"], ["peanut"])
 
     def test_http_observation_gate_distinguishes_oracle_gap(self):
-        complete = [{"status": "OBSERVED", "score": {"passed": False}} for _ in range(40)]
+        complete = [{"status": "OBSERVED", "score": {"passed": False}, "request": "same", "full_task_ms": 100 + i, "turns": [{"elapsed_ms": 10 + i}]} for i in range(40)]
         self.assertEqual(summarize("x", "hash", complete, "trace", True)["exit_code"], 2)
+        metrics = summarize("x", "hash", complete, "trace", True)
+        self.assertEqual(metrics["p50_full_task_ms"], 119)
+        self.assertEqual(metrics["p95_full_task_ms"], 137)
+        self.assertEqual(metrics["template_counts"]["same"]["cases"], 40)
         self.assertEqual(summarize("x", "hash", complete[:-1], "trace", True)["exit_code"], 1)
         complete[0] = {"status": "ERROR", "score": None}
         self.assertEqual(summarize("x", "hash", complete, "trace", True)["strict_status"], "BLOCKED_HTTP_OBSERVATION")
