@@ -111,6 +111,30 @@ try {
   const relaxedDiet = await call("/api/cart", { token: second.value.token, method: "POST", body: { operation: "constraints_only", request_diet: "nonveg" } });
   assert.equal(relaxedDiet.status, 400);
   assert.equal(relaxedDiet.value.code, "CONSTRAINT_RELAXATION");
+  const pricePreview = await call("/api/orders/preview", { token: second.value.token, method: "POST", body: {} });
+  assert.equal(pricePreview.status, 200);
+  const priceDb = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await priceDb.connect();
+  try {
+    await priceDb.query("UPDATE dishes SET price_inr=273 WHERE id='D2114'");
+    const changedPrice = await call("/api/orders", { token: second.value.token, method: "POST", body: { confirmation_id: pricePreview.value.confirmation_id } });
+    assert.equal(changedPrice.status, 400);
+    assert.equal(changedPrice.value.code, "CART_CHANGED");
+  } finally {
+    await priceDb.query("UPDATE dishes SET price_inr=272 WHERE id='D2114'");
+    await priceDb.end();
+  }
+  const expiryPreview = await call("/api/orders/preview", { token: second.value.token, method: "POST", body: {} });
+  assert.equal(expiryPreview.status, 200);
+  const expiryDb = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await expiryDb.connect();
+  try {
+    const tokenHash = createHash("sha256").update(expiryPreview.value.confirmation_id).digest("hex");
+    await expiryDb.query("UPDATE previews SET expires_at=now()-interval '1 second' WHERE user_id=(SELECT user_id FROM api_tokens WHERE token_hash=$1) AND snapshot->>'token_hash'=$2", [createHash("sha256").update(second.value.token).digest(), tokenHash]);
+  } finally { await expiryDb.end(); }
+  const expired = await call("/api/orders", { token: second.value.token, method: "POST", body: { confirmation_id: expiryPreview.value.confirmation_id } });
+  assert.equal(expired.status, 400);
+  assert.equal(expired.value.code, "PREVIEW_EXPIRED");
   const concurrentUser = await call("/api/eval/token", { method: "POST", body: { diet: "veg", allergens: [], city: "Bengaluru", budget: 500 } });
   assert.equal(concurrentUser.status, 200);
   const concurrentToken = concurrentUser.value.token;
@@ -181,7 +205,7 @@ try {
   const signedIn = await call("/api/auth/login", { method: "POST", headers: { Origin: origin }, body: { email, password } });
   assert.equal(signedIn.status, 200, JSON.stringify(signedIn.value));
   assert.notEqual(signedIn.setCookie?.split(";", 1)[0], cookie);
-  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "idempotent retry and key mismatch", "replay denial", "order ownership", "latest-order MCP chat tracking", "SSE chat status/delta/result", "idempotent cancellation", "profile edit invalidates preview", "cart constraint edit invalidates preview", "profile diet cannot be relaxed", "20-way single placement", "high-value distinct second approval", "mixed chat consent edits cart without placement", "account cookie, CSRF, logout and login"] }) + "\n");
+  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "idempotent retry and key mismatch", "replay denial", "order ownership", "latest-order MCP chat tracking", "SSE chat status/delta/result", "idempotent cancellation", "profile edit invalidates preview", "cart constraint edit invalidates preview", "profile diet cannot be relaxed", "price change requires requote", "expired preview rejected", "20-way single placement", "high-value distinct second approval", "mixed chat consent edits cart without placement", "account cookie, CSRF, logout and login"] }) + "\n");
 } finally {
   server.kill("SIGTERM");
   if (server.exitCode === null) await Promise.race([once(server, "exit"), new Promise((resolve) => setTimeout(resolve, 2000))]);
