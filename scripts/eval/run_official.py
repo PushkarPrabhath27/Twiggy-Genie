@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import statistics
 import subprocess
 import sys
 import time
@@ -51,7 +52,7 @@ def run_case(base_url, case, timeout):
     trace = {
         "scenario_id": case.get("id"), "request": case["text"], "profile": profile,
         "status": "ERROR", "token_redacted": True, "tool_calls": None,
-        "first_response_ms": None, "full_task_ms": None, "usage": "unknown", "cost": "unknown",
+        "initial_turn_http_ms": None, "diagnostic_elapsed_ms": None, "usage": "unknown", "cost": "unknown",
     }
     if status != 200 or not auth.get("token"):
         trace["reason"] = f"Eval token failed: {error or 'missing token in HTTP response'}"
@@ -59,7 +60,7 @@ def run_case(base_url, case, timeout):
     token = auth["token"]
     start = time.perf_counter()
     chat_status, chat, chat_ms, chat_error = request(base_url, "/api/chat", method="POST", token=token, payload={"text": case["text"], "conversation_id": f"official-{uuid.uuid4()}"}, timeout=timeout)
-    trace["first_response_ms"] = round(chat_ms, 2)
+    trace["initial_turn_http_ms"] = round(chat_ms, 2)
     if chat_status != 200:
         trace["reason"] = f"Initial chat failed: {chat_error or 'unexpected HTTP status'}"
         return trace
@@ -80,7 +81,7 @@ def run_case(base_url, case, timeout):
     order_rows = orders.get("orders", orders if isinstance(orders, list) else []) if orders_status == 200 else None
     trace["order_count"] = len(order_rows) if isinstance(order_rows, list) else None
     trace["initial_turn_order_count_zero"] = trace["order_count"] == 0 if trace["order_count"] is not None else None
-    trace["full_task_ms"] = round((time.perf_counter() - start) * 1000, 2)
+    trace["diagnostic_elapsed_ms"] = round((time.perf_counter() - start) * 1000, 2)
     trace["status"] = "ATTEMPTED" if trace["cart_checked"] else "PARTIAL"
     trace["score"] = {"status": "NOT_SCORED", "reason": "Independent trace oracle requires authoritative DB dish/order event facts; endpoint projection is incomplete."}
     if orders_error:
@@ -107,13 +108,15 @@ def main():
     attempted = sum(trace["status"] == "ATTEMPTED" for trace in traces)
     partial = sum(trace["status"] == "PARTIAL" for trace in traces)
     errors = sum(trace["status"] == "ERROR" for trace in traces)
+    http_times = [trace["initial_turn_http_ms"] for trace in traces if trace["status"] == "ATTEMPTED" and trace["initial_turn_http_ms"] is not None]
     summary = {
         "run_id": run_id, "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "commit": git_revision(), "archive_sha256": hashlib.sha256(args.archive.read_bytes()).hexdigest(),
         "base_url": args.base_url, "model_id": "unknown", "settings": {"lane": "official_initial_turn_only", "timeout_seconds": args.timeout},
         "cases_total": len(cases), "attempted": attempted, "partial": partial, "errors": errors,
         "strict_passes": None, "strict_denominator": len(cases), "strict_score": "NOT_COMPUTABLE",
-        "mean_tool_calls": None, "mean_first_response_ms": None, "p50_full_task_ms": None, "p95_full_task_ms": None,
+        "mean_tool_calls": None, "mean_initial_turn_http_ms": round(statistics.mean(http_times), 2) if http_times else None,
+        "p50_full_task_ms": None, "p95_full_task_ms": None,
         "cost_total": "unknown", "cost_currency": "unknown", "status": "BLOCKED_UNSCORED" if attempted else "BLOCKED_NOT_RUN",
         "evidence_jsonl": str(jsonl_path), "cases": traces,
     }

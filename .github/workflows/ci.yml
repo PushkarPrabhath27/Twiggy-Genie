@@ -58,6 +58,14 @@ jobs:
           result=$?
           set -e
           test "$result" -eq 2
+      - name: Preserve redacted initial-turn diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: initial-turn-diagnostics
+          path: scripts/eval/reports/official-*.json*
+          if-no-files-found: ignore
+          retention-days: 30
       - run: pnpm test
       - run: python -m unittest discover -s scripts/eval -v
       - run: pnpm build

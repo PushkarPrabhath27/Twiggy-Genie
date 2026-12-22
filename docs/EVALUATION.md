@@ -23,6 +23,8 @@ The six scorer tests pass. They prove rejection of false approval, an allergen-u
 - The initial-turn diagnostic obtains disposable bearer tokens and writes JSONL traces, but has no full follow-up conversations, independent MCP observation or authoritative dish/order event facts for strict scoring.
 - Hosted PostgreSQL CI supplies the database and authenticated chat for initial turns. An independent end-to-end runner and direct MCP client remain to be built.
 - The raw archive is local and is excluded from Git; provide its path to the runner if it is moved.
-- Model identity, usage, cost, latency, retries, tool counts, and strict outcomes remain unknown until measured from actual calls.
+- Model identity, usage, cost, full-task latency, retries, tool counts, and strict outcomes remain unknown until measured from actual calls.
+
+The diagnostic's `initial_turn_http_ms` measures the complete `/api/chat` HTTP response, not time to first streamed token. `diagnostic_elapsed_ms` also includes cart and order inspection. A mean is reported only for attempted HTTP turns. CI retains redacted diagnostic traces as an artifact for 30 days; these timings are not full task latency.
 
 Do not reinterpret `ATTEMPTED` or scorer sensitivity tests as original-case successes. The official strict result remains blocked until the full lane is implemented and exercised.
