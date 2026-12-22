@@ -90,7 +90,8 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       let calls = 0;
       const toolSequence = [];
       const call = async (name, args = {}) => {
-        if (++calls > maxCalls) throw new Error("Turn tool-call limit reached.");
+        if (calls >= maxCalls) throw new Error("Turn tool-call limit reached.");
+        calls += 1;
         toolSequence.push(name);
         const response = await client.callTool({ name, arguments: args });
         if (response.isError) {
