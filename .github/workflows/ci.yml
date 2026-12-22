@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 24.22.1
       - uses: pnpm/action-setup@v4
         with:
           version: 11.25.0
@@ -45,6 +45,7 @@ jobs:
       - run: node scripts/smoke.mjs
       - run: node scripts/smoke-simulator.mjs
       - run: node scripts/smoke-injection.mjs
+      - run: node scripts/smoke-inspector.mjs
       - name: Attempt all official initial turns (unscored diagnostic)
         run: |
           node apps/server/src/main.mjs > /tmp/twiggy-server.log 2>&1 &
