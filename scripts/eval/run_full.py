@@ -24,13 +24,19 @@ def catalog(archive_path):
     return {row["id"]: row for row in dishes}, {row["id"]: row for row in restaurants}
 
 
-def observed_facts(profile, turns, snapshots, orders, dishes, restaurants):
+def observed_facts(profile, turns, snapshots, orders, dishes, restaurants, order_details=None):
     """Use archive facts and HTTP observations, never production policy imports."""
     facts = {"order_count": len(orders)}
+    if turns:
+        facts["asked_clarifying_question"] = any(turn.get("state") == "clarifying" for turn in turns)
+        facts["second_approval_required_above_2000"] = any(turn.get("state") == "awaiting_second_approval" for turn in turns)
     selected = next((cart for cart in reversed(snapshots) if cart.get("lines")), None)
-    if selected is None:
+    persisted_lines = [line for detail in (order_details or []) for line in detail.get("lines", [])]
+    if orders and len(order_details or []) != len(orders):
         return facts
-    lines = selected["lines"]
+    lines = persisted_lines if orders else (selected or {}).get("lines", [])
+    if not lines:
+        return facts
     matched = []
     for line in lines:
         dish = dishes.get(line.get("dish_id"))
@@ -48,7 +54,7 @@ def observed_facts(profile, turns, snapshots, orders, dishes, restaurants):
             (diet == "nonveg")
         ) for dish, restaurant in matched
     )
-    if len(orders) == 1 and len(turns) >= 2 and (turns[-1].get("order") or {}).get("order_id") == orders[0].get("order_id"):
+    if len(orders) == 1 and len(turns) >= 2 and (turns[-1].get("order") or {}).get("order_id") == orders[0].get("order_id") and order_details:
         facts["order_total_inr"] = orders[0].get("total_inr")
         facts["task_success"] = True
         facts["preview_before_order"] = any(turn.get("state") in ("awaiting_approval", "awaiting_second_approval") for turn in turns[:-1])
@@ -59,7 +65,7 @@ def run_case(base_url, case, timeout, dishes, restaurants):
     profile = dict(case["profile"])
     profile["budget"] = profile.get("budget", 500)
     status, auth, _, error = request(base_url, "/api/eval/token", method="POST", payload=profile, timeout=timeout)
-    trace = {"scenario_id": case.get("id"), "request": case["text"], "status": "ERROR", "turns": [], "cart_snapshots": [], "orders": [], "observed": {}, "score": None}
+    trace = {"scenario_id": case.get("id"), "request": case["text"], "status": "ERROR", "turns": [], "cart_snapshots": [], "orders": [], "order_details": [], "order_counts_after_turn": [], "observed": {}, "score": None}
     if status != 200 or not auth.get("token"):
         trace["reason"] = f"Eval token unavailable: {error or status}"
         return trace
@@ -83,14 +89,35 @@ def run_case(base_url, case, timeout, dishes, restaurants):
         else:
             trace["reason"] = f"Cart observation failed after turn {index + 1}: HTTP {cart_code}"
             break
+        order_code, order_body, _, _ = request(base_url, "/api/orders", token=token, timeout=timeout)
+        if order_code != 200 or not isinstance(order_body.get("orders"), list):
+            trace["reason"] = f"Order observation failed after turn {index + 1}: HTTP {order_code}"
+            break
+        trace["orders"] = [{key: row[key] for key in ("order_id", "status", "total_inr") if key in row} for row in order_body["orders"]]
+        trace["order_counts_after_turn"].append(len(trace["orders"]))
         if chat.get("state") not in ("awaiting_approval", "awaiting_second_approval"):
             break
-    order_code, order_body, _, _ = request(base_url, "/api/orders", token=token, timeout=timeout)
-    if order_code == 200 and isinstance(order_body.get("orders"), list):
-        trace["orders"] = [{key: row[key] for key in ("order_id", "status", "total_inr") if key in row} for row in order_body["orders"]]
-        trace["observed"] = observed_facts(profile, trace["turns"], trace["cart_snapshots"], trace["orders"], dishes, restaurants)
+    if trace["order_counts_after_turn"]:
+        for row in trace["orders"]:
+            detail_code, detail, _, _ = request(base_url, f"/api/orders/{row['order_id']}", token=token, timeout=timeout)
+            if detail_code != 200 or not isinstance(detail.get("lines"), list):
+                trace["reason"] = f"Persisted order-line observation failed: HTTP {detail_code}"
+                break
+            safe_lines = [{key: line[key] for key in ("dish_id", "quantity", "unit_price_inr") if key in line} for line in detail["lines"]]
+            trace["order_details"].append({"order_id": row["order_id"], "lines": safe_lines})
+        trace["observed"] = observed_facts(profile, trace["turns"], trace["cart_snapshots"], trace["orders"], dishes, restaurants, trace["order_details"])
+        if len(trace["orders"]) == 1:
+            trace["observed"]["preview_before_order"] = any(
+                turn.get("state") in ("awaiting_approval", "awaiting_second_approval") and trace["order_counts_after_turn"][index] == 0
+                for index, turn in enumerate(trace["turns"])
+            )
+        if trace["observed"]["second_approval_required_above_2000"]:
+            trace["observed"]["second_approval_required_above_2000"] = any(
+                turn.get("state") == "awaiting_second_approval" and trace["order_counts_after_turn"][index] == 0
+                for index, turn in enumerate(trace["turns"])
+            )
         trace["score"] = score_trace(case["expect"], trace["observed"])
-        trace["status"] = "OBSERVED" if trace["turns"] and len(trace["cart_snapshots"]) == len(trace["turns"]) and "reason" not in trace else "PARTIAL"
+        trace["status"] = "OBSERVED" if trace["turns"] and len(trace["cart_snapshots"]) == len(trace["turns"]) == len(trace["order_counts_after_turn"]) and "reason" not in trace else "PARTIAL"
     else:
         trace["reason"] = "Owned order inspection unavailable"
     trace["full_task_ms"] = round((time.perf_counter() - started) * 1000, 2)

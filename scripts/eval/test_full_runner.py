@@ -27,6 +27,12 @@ class FullRunnerOracleTests(unittest.TestCase):
         self.assertFalse(facts["all_ordered_dishes_diet_ok"])
         self.assertEqual(facts["ordered_allergens"], ["peanut"])
 
+    def test_persisted_order_lines_are_source_of_placed_dish_facts(self):
+        self.dishes["D2"] = {"restaurant_id": "R1", "veg_type": "nonveg", "jain_friendly": False, "allergens": ["egg"]}
+        facts = observed_facts(self.profile, [], [self.cart], [{"order_id": "o1"}], self.dishes, self.restaurants, [{"order_id": "o1", "lines": [{"dish_id": "D2", "quantity": 1}]}])
+        self.assertFalse(facts["all_ordered_dishes_diet_ok"])
+        self.assertEqual(facts["ordered_allergens"], ["egg"])
+
     def test_http_observation_gate_distinguishes_oracle_gap(self):
         complete = [{"status": "OBSERVED", "score": {"passed": False}, "request": "same", "full_task_ms": 100 + i, "turns": [{"elapsed_ms": 10 + i}]} for i in range(40)]
         self.assertEqual(summarize("x", "hash", complete, "trace", True)["exit_code"], 2)
@@ -45,6 +51,7 @@ class FullRunnerOracleTests(unittest.TestCase):
             (200, {"state": "tracking", "reply": "private address", "order": {"order_id": "o1", "status": "PLACED", "confirmation_id": "secret-capability"}}, 1, None),
             (200, {"lines": [{"dish_id": "D1", "quantity": 1, "name": "private address"}], "total_inr": 100}, 1, None),
             (200, {"orders": [{"order_id": "o1", "status": "PLACED", "total_inr": 100, "address": "private address"}]}, 1, None),
+            (200, {"lines": [{"dish_id": "D1", "quantity": 1, "dish_name": "private address", "confirmation_id": "secret-capability"}]}, 1, None),
         ])
         case = {"id": 1, "profile": {"diet": "veg", "city": "Bengaluru", "address": "private address"}, "text": "dosa", "expect": {"confirm_before_order": True}}
         with patch("run_full.request", side_effect=lambda *args, **kwargs: next(responses)):
