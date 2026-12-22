@@ -41,6 +41,13 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   assert.equal(calls.filter(([name]) => name === "search_restaurants").length, 1);
   assert.equal(calls.some(([name]) => name === "add_to_cart" || name === "preview_order" || name === "place_order"), false);
 
+  calls.length = 0;
+  const delegated = await modelController({ userId: "user-one", token: "test-token", text: "order something spicy under 300, no peanuts", conversationId: "delegated" });
+  assert.equal(delegated.state, "awaiting_approval");
+  assert.deepEqual(delegated.tool_sequence, ["add_to_cart", "search_restaurants", "add_to_cart", "preview_order"]);
+  assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.dish_id === "D0001"), true);
+  assert.equal(calls.some(([name]) => name === "place_order"), false);
+
   const saved = new Map();
   const store = {
     executeTurn: async ({ turnId, text }, runner) => {

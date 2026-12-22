@@ -201,7 +201,9 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       const results = await call("search_restaurants", { ...(dishId ? { query: dishId } : namedRestaurant ? { query: namedRestaurant } : foodQuery ? { query: foodQuery } : modelQuery ? { query: modelQuery } : {}), ...(match ? { max_price: Number(match[1]) - 1 } : inclusiveCap ? { max_price: Number(inclusiveCap[1]) } : {}), ...(eta ? { max_eta_minutes: Number(eta[1]) } : {}), ...(spice !== undefined ? { min_spice_level: 3 } : {}), ...(city ? { city } : {}), ...(parsed.requestDiet ? { veg: parsed.requestDiet } : {}), ...(parsed.cuisine ? { cuisine: parsed.cuisine } : {}), ...(parsed.quantity ? { quantity: parsed.quantity } : {}), ...(parsed.exclusions.length ? { allergens: parsed.exclusions } : {}), limit: 5 });
       const candidates = results.restaurants ?? results.results ?? [];
       if (!candidates.length) return { reply: results.message ?? `I couldn’t verify a matching ${namedRestaurant ? "restaurant" : "meal"} under those constraints. Would you like to change one requirement?`, state: "clarifying", results };
-      if (/\border\b/i.test(turn) && foodQuery && !namedRestaurant && candidates.length === 1 && candidates[0].dishes?.length === 1) {
+      const delegatedChoice = /\border\s+something\b/i.test(turn) && !foodQuery && !namedRestaurant
+        && [parsed.requestDiet, parsed.exclusions.length > 0, Boolean(strictCap || inclusiveCap), Boolean(timeCap), spice !== undefined, Boolean(parsed.cuisine)].filter(Boolean).length >= 2;
+      if ((delegatedChoice || (/\border\b/i.test(turn) && foodQuery && !namedRestaurant && candidates.length === 1 && candidates[0].dishes?.length === 1)) && candidates[0].dishes?.[0]) {
         const chosen = candidates[0].dishes[0];
         const quantity = parsed.quantity ?? 1;
         const cart = await call("add_to_cart", { dish_id: chosen.dish_id, quantity });
