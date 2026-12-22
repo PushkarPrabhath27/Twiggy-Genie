@@ -43,7 +43,7 @@ jobs:
           test "$(psql "$DATABASE_URL" -Atc 'SELECT count(*) FROM restaurants')" = "120"
           test "$(psql "$DATABASE_URL" -Atc 'SELECT count(*) FROM dishes')" = "3000"
       - run: node scripts/smoke.mjs
-      - name: Attempt all official initial turns
+      - name: Attempt all official initial turns (unscored diagnostic)
         run: |
           node apps/server/src/main.mjs > /tmp/twiggy-server.log 2>&1 &
           server_pid=$!
@@ -52,7 +52,11 @@ jobs:
             if curl -fsS http://127.0.0.1:3000/health/ready > /dev/null; then break; fi
             sleep 0.25
           done
+          set +e
           pnpm eval:official
+          result=$?
+          set -e
+          test "$result" -eq 2
       - run: node --test apps/server/test/snapshot.test.mjs
       - run: pnpm --filter @twiggy/policy test
       - run: pnpm test:mcp

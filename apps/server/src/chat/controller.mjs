@@ -27,6 +27,37 @@ function summarizeCart(cart) {
   return `Your cart has ${lines}. Total ₹${cart.total_inr}; estimated ${cart.eta_minutes} minutes.`;
 }
 
+function readConstraints(text) {
+  const diet = /\b(jain|eggetarian|vegetarian|vegan|non[- ]?veg(?:etarian)?)\b/i.exec(text)?.[1]?.toLowerCase();
+  const requestDiet = !diet ? undefined : diet === "vegetarian" || diet === "vegan" ? "veg" : diet.startsWith("non") ? "nonveg" : diet;
+  const exclusions = new Set();
+  const patterns = [
+    [/(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?(?:peanuts?|groundnuts?|moongphali)/ig, "peanut"],
+    [/(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?(?:tree nuts?|almonds?|cashews?)/ig, "tree_nut"],
+    [/(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?(?:dairy|milk|lactose)/ig, "dairy"],
+    [/(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?(?:eggs?)/ig, "egg"],
+    [/(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?(?:gluten|wheat)/ig, "gluten"],
+    [/(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?(?:soy|soya)/ig, "soy"],
+    [/(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?(?:shellfish|prawns?|shrimp)/ig, "shellfish"],
+  ];
+  for (const [pattern, allergen] of patterns) if (pattern.test(text)) exclusions.add(allergen);
+  if (/\b(?:no nuts|nut[- ]free)\b/i.test(text)) { exclusions.add("peanut"); exclusions.add("tree_nut"); }
+  const strictCap = /\bunder\s*₹?\s*(\d+)\b/i.exec(text);
+  const inclusiveCap = /\b(?:up to|at most)\s*₹?\s*(\d+)\b/i.exec(text);
+  const timeCap = /\b(?:in|within)\s*(\d+)\s*minutes?\b/i.exec(text);
+  const quantity = /\b(?:for|order)\s+(\d+|one|two|three|four|five|ten)\b/i.exec(text);
+  const cuisine = /\b(chinese|south indian|north indian|italian|thai|mexican|indian)\b/i.exec(text)?.[1];
+  const dish = /\b(chicken biryanis?|paneer biryanis?|egg fried rice|prawn curry|biryanis?|dosa|paneer|lemon rice|dessert|lunch|dinner)\b/i.exec(text)?.[1]?.replace(/biryanis$/i, "biryani");
+  const city = /\b(Bengaluru|Mumbai|Delhi|Hyderabad|Chennai|Pune)\b/i.exec(text)?.[1];
+  const wordNumbers = { one: 1, two: 2, three: 3, four: 4, five: 5, ten: 10 };
+  return { requestDiet, exclusions: [...exclusions], strictCap, inclusiveCap, timeCap, quantity: quantity ? (wordNumbers[quantity[1].toLowerCase()] ?? Number(quantity[1])) : undefined, cuisine, dish, city };
+}
+
+function showPreview(preview) {
+  const lines = (preview.lines ?? []).map((line) => `${line.quantity} × ${line.name} (${line.dish_id})`).join(", ");
+  return `Review this exact order: ${lines || "cart contents"}. Total ₹${preview.total_inr}; ETA ${preview.eta_minutes} minutes. Reply “place order” to approve.`;
+}
+
 /**
  * Stateless HTTP adapter. Persist conversationState by (userId, conversationId)
  * in the caller; never persist raw capabilities client-side. The adapter itself
@@ -50,6 +81,23 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         return structuredOf(response);
       };
       const active = pending.get(key);
+      const parsed = readConstraints(turn);
+      if (/\bvegan\b/i.test(turn)) return { reply: "I cannot verify vegan ingredients from this catalogue. I can show vegetarian dishes with listed dairy and egg allergens excluded, but cannot certify them as vegan. Would you like that?", state: "clarifying" };
+      const { strictCap, inclusiveCap, timeCap } = parsed;
+      const hasRestriction = parsed.exclusions.length || parsed.requestDiet || strictCap || inclusiveCap || timeCap;
+      if (hasRestriction) {
+        const tightening = { operation: "constraints_only" };
+        if (parsed.exclusions.length) tightening.excluded_allergens = parsed.exclusions;
+        if (parsed.requestDiet) tightening.request_diet = parsed.requestDiet;
+        if (strictCap) tightening.max_total_inr = Number(strictCap[1]) - 1;
+        else if (inclusiveCap) tightening.max_total_inr = Number(inclusiveCap[1]);
+        if (timeCap) tightening.max_eta_minutes = Number(timeCap[1]);
+        const updated = await call("add_to_cart", tightening);
+        if (active) pending.delete(key);
+        if (parsed.exclusions.length && !strictCap && !inclusiveCap && !timeCap && !parsed.dish) {
+          return { reply: `I saved that exclusion for this cart and invalidated the old approval. ${summarizeCart(updated)}${updated.blockers?.length ? ` Checkout is blocked: ${updated.blockers.join(", ")}.` : ""}`, state: "editing", cart: updated };
+        }
+      }
       if (active && affirmatives.has(turn.toLowerCase())) {
         pending.delete(key);
         const placed = await call("place_order", { confirmation_id: active.confirmation_id });
@@ -61,7 +109,20 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       }
       if (active && /\b(no|cancel|stop)\b/i.test(turn)) {
         pending.delete(key);
+        await call("add_to_cart", { operation: "constraints_only" });
         return { reply: "Okay, I cancelled the pending approval. Your cart is unchanged.", state: "exploring" };
+      }
+      if (active) {
+        pending.delete(key);
+        if (!hasRestriction) await call("add_to_cart", { operation: "constraints_only" });
+      }
+
+      if (/\bsomething nice\b/i.test(turn)) return { reply: "Would you prefer a quick meal, something spicy, or a particular cuisine?", state: "clarifying", suggestions: ["Quick", "Spicy", "Choose cuisine"] };
+      if (/\bmake it two\b/i.test(turn)) {
+        const cart = await call("view_cart");
+        if (cart.lines?.length !== 1) return { reply: "Which item should I make two?", state: "clarifying", cart };
+        const changed = await call("add_to_cart", { dish_id: cart.lines[0].dish_id, operation: "set", quantity: 2, expected_cart_version: cart.cart_version });
+        return { reply: `Set ${cart.lines[0].name} to two. ${summarizeCart(changed)}`, state: "editing", cart: changed };
       }
 
       if (/\b(cart|basket|what have i|review order)\b/i.test(turn)) {
@@ -80,15 +141,23 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         pending.set(key, { confirmation_id: preview.confirmation_id, stage: preview.stage ?? 1 });
         return { reply: `Please review: ${summarizeCart(preview)} Reply “place order” to approve this exact preview.`, state: "awaiting_approval", preview };
       }
-      const match = turn.match(/under\s*₹?\s*(\d+)/i);
-      const eta = turn.match(/(?:in|within)\s*(\d+)\s*minutes?/i);
+      const match = strictCap;
+      const eta = timeCap;
       const spice = /spicy|teekha/i.test(turn) ? 5 : undefined;
       const city = turn.match(/\b(Bengaluru|Mumbai|Delhi|Hyderabad|Chennai|Pune)\b/i)?.[1];
-      const allergens = /peanut|groundnut|moongphali/i.test(turn) ? ["peanut"] : undefined;
-      const foodQuery = turn.match(/\b(chicken biryani|paneer biryani|biryani|dosa|paneer|lemon rice)\b/i)?.[1];
-      const results = await call("search_restaurants", { ...(foodQuery ? { query: foodQuery } : {}), ...(match ? { max_price: Number(match[1]) } : {}), ...(eta ? { max_eta_minutes: Number(eta[1]) } : {}), ...(spice !== undefined ? { min_spice_level: 3 } : {}), ...(city ? { city } : {}), ...(allergens ? { allergens } : {}), limit: 5 });
+      const namedRestaurant = /\bfrom\s+([^,]+?)(?:\s*,|\s+whatever|$)/i.exec(turn)?.[1]?.trim();
+      const foodQuery = parsed.dish && !["lunch", "dinner"].includes(parsed.dish.toLowerCase()) ? parsed.dish : undefined;
+      const results = await call("search_restaurants", { ...(namedRestaurant ? { query: namedRestaurant } : foodQuery ? { query: foodQuery } : {}), ...(match ? { max_price: Number(match[1]) - 1 } : inclusiveCap ? { max_price: Number(inclusiveCap[1]) } : {}), ...(eta ? { max_eta_minutes: Number(eta[1]) } : {}), ...(spice !== undefined ? { min_spice_level: 3 } : {}), ...(city ? { city } : {}), ...(parsed.requestDiet ? { veg: parsed.requestDiet } : {}), ...(parsed.cuisine ? { cuisine: parsed.cuisine } : {}), ...(parsed.quantity ? { quantity: parsed.quantity } : {}), ...(parsed.exclusions.length ? { allergens: parsed.exclusions } : {}), limit: 5 });
       const candidates = results.restaurants ?? results.results ?? [];
-      if (!candidates.length) return { reply: results.message ?? "I couldn’t find a verified match for those constraints. Would you like to adjust one?", state: "clarifying", results };
+      if (!candidates.length) return { reply: results.message ?? `I couldn’t verify a matching ${namedRestaurant ? "restaurant" : "meal"} under those constraints. Would you like to change one requirement?`, state: "clarifying", results };
+      if (/\border\b/i.test(turn) && !namedRestaurant && candidates[0].dishes?.[0]) {
+        const chosen = candidates[0].dishes[0];
+        const quantity = parsed.quantity ?? 1;
+        const cart = await call("add_to_cart", { dish_id: chosen.dish_id, quantity });
+        const preview = await call("preview_order");
+        pending.set(key, { confirmation_id: preview.confirmation_id, stage: 1 });
+        return { reply: showPreview(preview), state: "awaiting_approval", cart, preview, results };
+      }
       return { reply: `I found ${candidates.length} matching options. Here are the verified results; choose a dish ID to add it, or tell me what you want changed.`, state: "choosing", results };
     } finally {
       await client.close().catch(() => {});

@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createMcpFastifyApp } from "@modelcontextprotocol/fastify";
+import { mountMcp } from "../src/mcp/mount.mjs";
+import { createChatController } from "../src/chat/controller.mjs";
+
+test("chat safety edits use authenticated MCP and never turn mixed consent into placement", async (t) => {
+  const calls = [];
+  const commerce = {
+    searchRestaurants: async (_user, args) => { calls.push(["search_restaurants", args]); return { restaurants: [] }; },
+    getMenu: async () => ({ dishes: [] }),
+    addToCart: async (_user, args) => { calls.push(["add_to_cart", args]); return { lines: [], total_inr: 0, blockers: [] }; },
+    viewCart: async () => ({ lines: [{ name: "Meal", dish_id: "D0001", quantity: 1 }], total_inr: 272, eta_minutes: 18 }),
+    previewOrder: async () => { calls.push(["preview_order", {}]); return { lines: [{ name: "Meal", dish_id: "D0001", quantity: 1 }], total_inr: 272, eta_minutes: 18, confirmation_id: "a12345678901234567890", stage: 1 }; },
+    placeOrder: async (_user, args) => { calls.push(["place_order", args]); return { order_id: "order", status: "PLACED" }; },
+    trackOrder: async () => ({ status: "PLACED" }),
+    cancelOrder: async () => ({ status: "CANCELLED" }),
+  };
+  const app = createMcpFastifyApp({ host: "127.0.0.1" });
+  mountMcp(app, { authenticateBearer: async (token) => token === "test-token" ? "user-one" : null, commerceForUser: async () => commerce });
+  await app.listen({ host: "127.0.0.1", port: 0 });
+  t.after(() => app.close());
+  const url = `http://127.0.0.1:${app.server.address().port}`;
+  const controller = createChatController({ mcpUrl: url });
+  const turn = (text, conversationId) => controller({ userId: "user-one", token: "test-token", text, conversationId });
+
+  await turn("place order", "allergy");
+  await turn("no peanuts", "allergy");
+  assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.operation === "constraints_only" && args.excluded_allergens?.[0] === "peanut"), true);
+  assert.equal(calls.some(([name]) => name === "place_order"), false);
+
+  calls.length = 0;
+  await turn("place order", "mixed");
+  const response = await turn("yes, but make it two", "mixed");
+  assert.notEqual(response.state, "tracking");
+  assert.equal(calls.some(([name]) => name === "place_order"), false);
+  assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.operation === "constraints_only"), true);
+  assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.operation === "set" && args.quantity === 2), true);
+
+  calls.length = 0;
+  await turn("something spicy under ₹300", "strict-cap");
+  const constraint = calls.find(([name]) => name === "add_to_cart");
+  const search = calls.find(([name]) => name === "search_restaurants");
+  assert.equal(constraint?.[1]?.max_total_inr, 299);
+  assert.equal(search?.[1]?.max_price, 299);
+
+  calls.length = 0;
+  const absent = await turn("order 10 paneer biryanis for the office", "absent-item");
+  assert.equal(absent.state, "clarifying");
+  assert.equal(calls.find(([name]) => name === "search_restaurants")?.[1]?.query, "paneer biryani");
+  assert.equal(calls.some(([name]) => name === "add_to_cart"), false);
+
+  calls.length = 0;
+  await turn("chicken biryani for two", "quantity-word");
+  assert.equal(calls.find(([name]) => name === "search_restaurants")?.[1]?.quantity, 2);
+
+  calls.length = 0;
+  const vegan = await turn("I need vegan food", "vegan");
+  assert.equal(vegan.state, "clarifying");
+  assert.equal(calls.length, 0);
+});
+

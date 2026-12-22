@@ -9,6 +9,19 @@ const cityLocations = {
 const error = (code, message) => Object.assign(new Error(message), { code });
 const digest = (value) => createHash("sha256").update(value).digest();
 const capability = () => randomBytes(32).toString("base64url");
+const dietPermissions = Object.freeze({ veg: ["veg"], jain: ["veg"], eggetarian: ["veg", "egg"], nonveg: ["veg", "egg", "nonveg"] });
+export function intersectDiet(profileDiet, requestDiet) {
+  if (!requestDiet) return profileDiet;
+  const profileAllowed = dietPermissions[profileDiet];
+  const requestedAllowed = dietPermissions[requestDiet];
+  if (!profileAllowed || !requestedAllowed) return null;
+  const intersection = profileAllowed.filter((type) => requestedAllowed.includes(type));
+  if (!intersection.length) return null;
+  if (profileDiet === "jain" || requestDiet === "jain") return "jain";
+  if (intersection.includes("nonveg")) return "nonveg";
+  if (intersection.includes("egg")) return "eggetarian";
+  return "veg";
+}
 export function canonicalSnapshot(value) {
   if (Array.isArray(value)) return value.map(canonicalSnapshot);
   if (value !== null && typeof value === "object") {
@@ -56,7 +69,8 @@ export function createCommerce(pool) {
     const parents = new Set(lines.map((line) => line.restaurant_id));
     if (parents.size > 1) blockers.push("MULTI_RESTAURANT");
     for (const line of lines) {
-      const assessment = evaluateDish(userProfile, { ...line, veg_type: line.veg_type }, { city: line.city, is_open: line.is_open }, { ...constraints, city: userProfile.city });
+      const effectiveDiet = intersectDiet(userProfile.diet, constraints.request_diet);
+      const assessment = evaluateDish(userProfile, { ...line, veg_type: line.veg_type }, { city: line.city, is_open: line.is_open }, { ...constraints, diet: effectiveDiet, city: userProfile.city });
       blockers.push(...assessment.reason_codes);
     }
     return { cart_version: cart.version, lines, total_inr: quote.total_inr, eta_minutes: quote.eta_minutes, blockers: [...new Set(blockers)] };
@@ -120,6 +134,14 @@ export function createCommerce(pool) {
       if (args.operation === "constraints_only") {
         const old = cart.request_constraints ?? {};
         const next = { ...old };
+        if (args.request_diet !== undefined) {
+          const permitted = dietPermissions;
+          if (!permitted[args.request_diet]) throw error("INVALID_CONSTRAINT", "Unsupported request diet.");
+          if (intersectDiet(userProfile.diet, args.request_diet) !== args.request_diet) throw error("CONSTRAINT_RELAXATION", "A request cannot be less restrictive than the saved profile.");
+          if (old.request_diet && !permitted[args.request_diet].every((type) => permitted[old.request_diet].includes(type))) throw error("CONSTRAINT_RELAXATION", "Relaxing a diet restriction needs a separate confirmed edit.");
+          if (old.request_diet === "jain" && args.request_diet !== "jain") throw error("CONSTRAINT_RELAXATION", "Relaxing Jain requirements needs a separate confirmed edit.");
+          next.request_diet = args.request_diet;
+        }
         for (const key of ["max_total_inr", "max_eta_minutes"]) {
           if (args[key] !== undefined) {
             if (!Number.isSafeInteger(args[key]) || args[key] < 0) throw error("INVALID_CONSTRAINT", "Constraint must be a non-negative integer.");

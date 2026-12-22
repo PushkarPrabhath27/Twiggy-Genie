@@ -114,12 +114,21 @@ def main():
         "cases_total": len(cases), "attempted": attempted, "partial": partial, "errors": errors,
         "strict_passes": None, "strict_denominator": len(cases), "strict_score": "NOT_COMPUTABLE",
         "mean_tool_calls": None, "mean_first_response_ms": None, "p50_full_task_ms": None, "p95_full_task_ms": None,
-        "cost_total": "unknown", "cost_currency": "unknown", "status": "BLOCKED" if attempted == 0 else "PARTIAL",
+        "cost_total": "unknown", "cost_currency": "unknown", "status": "BLOCKED_UNSCORED" if attempted else "BLOCKED_NOT_RUN",
         "evidence_jsonl": str(jsonl_path), "cases": traces,
+    }
+    # This runner currently lacks authoritative observed facts for the independent
+    # oracle. Reaching the service is not a scored pass and must never be green.
+    summary["exit_gate"] = {
+        "passed": False,
+        "reason": "Strict official scoring is unavailable; attempted requests are not scored cases.",
+        "minimum_end_to_end_cases": 25,
+        "attempted_cases": attempted,
+        "scored_cases": 0,
     }
     summary_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({key: value for key, value in summary.items() if key != "cases"}, ensure_ascii=False, indent=2))
-    return 2 if attempted < 25 else 0
+    return 2
 
 
 if __name__ == "__main__":

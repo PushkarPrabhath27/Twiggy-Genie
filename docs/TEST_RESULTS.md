@@ -9,13 +9,15 @@
 | `node --check apps/server/src/chat/controller.mjs` | Passed | VERIFIED locally |
 | MCP SDK imports | `Client` and `StreamableHTTPClientTransport` loaded | VERIFIED locally |
 | `pnpm test:mcp` | 1/1 real HTTP SDK test passed: no bearer 401, eight-tool list, authenticated search | VERIFIED locally for this scope |
-| PostgreSQL migration + seed | Not run; Docker/psql/pg_ctl unavailable | BLOCKED |
-| Official evaluation | 0/40 attempted, all NOT_RUN | BLOCKED; no score claimed |
-| Browser E2E / accessibility | Not run | TODO |
+| PostgreSQL migration + seed | Hosted CI migrated PostgreSQL 18.1, seeded twice and verified 120/3,000 rows | VERIFIED hosted; unavailable locally |
+| Official initial-turn diagnostic, `ee5252e` | 40/40 turns attempted, 0 HTTP errors; strict score NOT_COMPUTABLE because full outcomes were not independently scored | BLOCKED_UNSCORED; no pass rate claimed |
+| Browser onboarding viewport | 4/4 Playwright checks at 320, 390, 768 and 1440 px | VERIFIED for onboarding only |
 | PostgreSQL CI smoke, `79344a5` | Migration, seed twice and 120/3,000 counts passed; placement failed `CART_CHANGED` on unchanged ₹272 preview | FAILED; root cause and local fix in `docs/FAILURE.md` |
 | Snapshot regression | 2/2 passed: key order stable, equal-price ID swap invalidates preview | VERIFIED locally and hosted CI |
 | PostgreSQL CI smoke, `5eddfc1` | Migration, seed twice, 120/3,000 counts, HTTP purchase, replay denial, cross-user denial, all checks and build passed | VERIFIED hosted for stated scope; [run](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50880045360) |
 | Browser onboarding viewport | 4/4 Playwright checks at 320, 390, 768, 1440 px; desktop/mobile captures visually inspected | VERIFIED locally for empty/onboarding state |
 | PostgreSQL CI smoke, `ca5a73e` | 20 simultaneous placement attempts persisted one order; previous purchase and seed gates passed | VERIFIED hosted for stated scope |
 | Profile edit and high-value checkout, `bf220c9` | Hosted smoke passed: profile update invalidated preview; ten D0417 totalled ₹2,860, stage one replay denied and distinct stage two placed one order | VERIFIED hosted for stated scope; [run](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50881680480) |
-| Account auth and cookie CSRF | Signup/login/logout and session module added; hosted HTTP smoke now includes cookie access, CSRF denial and logout | PENDING hosted result |
+| Account auth and cookie CSRF | Signup/login/logout, cookie rotation, CSRF denial and logout passed hosted run `50882513034` | VERIFIED hosted for stated scope |
+| Baseline chat safety | 1 HTTP-backed MCP chat test passed mixed consent, allergy exclusion, strict cap, missing item, quantity words and vegan clarification | VERIFIED locally for stated scope |
+| Workspace test command | `pnpm test` initially failed because data audit resolved the archive from package cwd; path corrected; full rerun pending | FIXED, pending rerun |

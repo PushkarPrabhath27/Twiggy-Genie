@@ -74,6 +74,16 @@ try {
   const staleAfterProfile = await call("/api/orders", { token: second.value.token, method: "POST", body: { confirmation_id: beforeProfileEdit.value.confirmation_id } });
   assert.equal(staleAfterProfile.status, 400);
   assert.equal(staleAfterProfile.value.code, "CONFIRMATION_USED");
+  const beforeConstraintEdit = await call("/api/orders/preview", { token: second.value.token, method: "POST", body: {} });
+  assert.equal(beforeConstraintEdit.status, 200);
+  const constrained = await call("/api/cart", { token: second.value.token, method: "POST", body: { operation: "constraints_only", request_diet: "veg", excluded_allergens: ["peanut"] } });
+  assert.equal(constrained.status, 200, JSON.stringify(constrained.value));
+  const staleAfterConstraint = await call("/api/orders", { token: second.value.token, method: "POST", body: { confirmation_id: beforeConstraintEdit.value.confirmation_id } });
+  assert.equal(staleAfterConstraint.status, 400);
+  assert.equal(staleAfterConstraint.value.code, "CONFIRMATION_USED");
+  const relaxedDiet = await call("/api/cart", { token: second.value.token, method: "POST", body: { operation: "constraints_only", request_diet: "nonveg" } });
+  assert.equal(relaxedDiet.status, 400);
+  assert.equal(relaxedDiet.value.code, "CONSTRAINT_RELAXATION");
   const concurrentUser = await call("/api/eval/token", { method: "POST", body: { diet: "veg", allergens: [], city: "Bengaluru", budget: 500 } });
   assert.equal(concurrentUser.status, 200);
   const concurrentToken = concurrentUser.value.token;
@@ -124,7 +134,7 @@ try {
   const signedIn = await call("/api/auth/login", { method: "POST", headers: { Origin: origin }, body: { email, password } });
   assert.equal(signedIn.status, 200, JSON.stringify(signedIn.value));
   assert.notEqual(signedIn.setCookie?.split(";", 1)[0], cookie);
-  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "replay denial", "order ownership", "profile edit invalidates preview", "20-way single placement", "high-value distinct second approval", "account cookie, CSRF, logout and login"] }) + "\n");
+  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "replay denial", "order ownership", "profile edit invalidates preview", "cart constraint edit invalidates preview", "profile diet cannot be relaxed", "20-way single placement", "high-value distinct second approval", "account cookie, CSRF, logout and login"] }) + "\n");
 } finally {
   server.kill("SIGTERM");
   if (server.exitCode === null) await Promise.race([once(server, "exit"), new Promise((resolve) => setTimeout(resolve, 2000))]);
