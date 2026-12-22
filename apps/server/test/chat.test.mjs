@@ -7,7 +7,7 @@ import { createChatController } from "../src/chat/controller.mjs";
 test("chat safety edits use authenticated MCP and never turn mixed consent into placement", async (t) => {
   const calls = [];
   const commerce = {
-    searchRestaurants: async (_user, args) => { calls.push(["search_restaurants", args]); return { restaurants: args.query === "dosa" ? [{ id: "R001", dishes: [{ dish_id: "D0001", name: "Dosa" }] }] : [] }; },
+    searchRestaurants: async (_user, args) => { calls.push(["search_restaurants", args]); return { restaurants: args.query === "dosa" ? [{ id: "R001", dishes: [{ dish_id: "D0001", name: "Dosa" }] }] : args.query === "many" ? [{ id: "R001", dishes: [{ dish_id: "D0001", name: "Dosa" }] }, { id: "R002", dishes: [{ dish_id: "D0002", name: "Other" }] }] : [] }; },
     getMenu: async () => ({ dishes: [] }),
     addToCart: async (_user, args) => { calls.push(["add_to_cart", args]); if (args.dish_id === "D9999") throw Object.assign(new Error("Dish not found."), { code: "NOT_FOUND" }); return { lines: [], total_inr: 0, blockers: [] }; },
     viewCart: async () => ({ lines: [{ name: "Meal", dish_id: "D0001", quantity: 1 }], total_inr: 272, eta_minutes: 18 }),
@@ -28,6 +28,18 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   await turn("no peanuts", "allergy");
   assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.operation === "constraints_only" && args.excluded_allergens?.[0] === "peanut"), true);
   assert.equal(calls.some(([name]) => name === "place_order"), false);
+
+  calls.length = 0;
+  const lactose = await turn("I need lactose-free food", "lactose");
+  assert.equal(lactose.state, "clarifying");
+  assert.equal(calls.length, 0);
+
+  calls.length = 0;
+  const modelController = createChatController({ mcpUrl: url, searchPlanner: async () => "many" });
+  const ambiguous = await modelController({ userId: "user-one", token: "test-token", text: "order me something tasty", conversationId: "ambiguous" });
+  assert.equal(ambiguous.state, "choosing");
+  assert.equal(calls.filter(([name]) => name === "search_restaurants").length, 1);
+  assert.equal(calls.some(([name]) => name === "add_to_cart" || name === "preview_order" || name === "place_order"), false);
 
   const saved = new Map();
   const store = {

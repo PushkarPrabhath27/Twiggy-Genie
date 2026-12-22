@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/client";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { randomUUID } from "node:crypto";
+import { createGroqSearchPlanner } from "./groq.mjs";
 
 const affirmatives = new Set(["yes", "yes please", "place order", "confirm", "confirm order", "go ahead"]);
 const idPattern = /\bD\d{4}\b/i;
@@ -35,7 +36,7 @@ function readConstraints(text) {
   const patterns = [
     [/(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?(?:peanuts?|groundnuts?|moongphali)/ig, "peanut"],
     [/(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?(?:tree nuts?|almonds?|cashews?)/ig, "tree_nut"],
-    [/(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?(?:dairy|milk|lactose)/ig, "dairy"],
+    [/(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?(?:dairy|milk)/ig, "dairy"],
     [/(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?(?:eggs?)/ig, "egg"],
     [/(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?(?:gluten|wheat)/ig, "gluten"],
     [/(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?(?:soy|soya)/ig, "soy"],
@@ -45,7 +46,7 @@ function readConstraints(text) {
   if (/\b(?:no nuts|nut[- ]free)\b/i.test(text)) { exclusions.add("peanut"); exclusions.add("tree_nut"); }
   for (const [pattern, allergen] of [
     [/\b(?:peanut|groundnut)[- ]free\b/i, "peanut"],
-    [/\b(?:dairy|milk|lactose)[- ]free\b/i, "dairy"],
+    [/\b(?:dairy|milk)[- ]free\b/i, "dairy"],
     [/\b(?:gluten|wheat)[- ]free\b/i, "gluten"],
     [/\b(?:soy|soya)[- ]free\b/i, "soy"],
     [/\b(?:egg)[- ]free\b/i, "egg"],
@@ -53,7 +54,7 @@ function readConstraints(text) {
   ]) if (pattern.test(text)) exclusions.add(allergen);
   const allergyPhrase = /\b(?:allergic to|allergy to|allergy:)\s+([^,.!?;]+)/i.exec(text)?.[1];
   const knownAllergy = /^(?:peanuts?|groundnuts?|moongphali|tree nuts?|almonds?|cashews?|dairy|milk|lactose|eggs?|gluten|wheat|soy|soya|shellfish|prawns?|shrimp)$/i;
-  const unknownSafety = Boolean(allergyPhrase && allergyPhrase.split(/\s+(?:and|or)\s+/i).some((part) => !knownAllergy.test(part.trim())));
+  const unknownSafety = /\b(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?lactose\b|\blactose[- ]free\b/i.test(text) || Boolean(allergyPhrase && allergyPhrase.split(/\s+(?:and|or)\s+/i).some((part) => !knownAllergy.test(part.trim())));
   const strictCap = /\bunder\s*₹?\s*(\d+)\b/i.exec(text);
   const inclusiveCap = /\b(?:up to|at most)\s*₹?\s*(\d+)\b/i.exec(text);
   const timeCap = /\b(?:in|within)\s*(\d+)\s*minutes?\b/i.exec(text);
@@ -76,7 +77,7 @@ function publicPreview(preview) {
 }
 
 /** The optional store persists turn identities and state, never raw capabilities. */
-export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://127.0.0.1:3000/mcp", maxCalls = 4, store } = {}) {
+export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://127.0.0.1:3000/mcp", maxCalls = 4, store, searchPlanner = createGroqSearchPlanner() } = {}) {
   const pending = new Map();
   const core = async function handleTurn({ userId, token, text, conversationId = "default", previousState }) {
     if (!userId || !token) throw new TypeError("Authenticated userId and bearer token are required.");
@@ -188,10 +189,14 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       const city = turn.match(/\b(Bengaluru|Mumbai|Delhi|Hyderabad|Chennai|Pune)\b/i)?.[1];
       const namedRestaurant = /\bfrom\s+([^,]+?)(?:\s*,|\s+whatever|$)/i.exec(turn)?.[1]?.trim();
       const foodQuery = parsed.dish && !["lunch", "dinner"].includes(parsed.dish.toLowerCase()) ? parsed.dish : undefined;
-      const results = await call("search_restaurants", { ...(namedRestaurant ? { query: namedRestaurant } : foodQuery ? { query: foodQuery } : {}), ...(match ? { max_price: Number(match[1]) - 1 } : inclusiveCap ? { max_price: Number(inclusiveCap[1]) } : {}), ...(eta ? { max_eta_minutes: Number(eta[1]) } : {}), ...(spice !== undefined ? { min_spice_level: 3 } : {}), ...(city ? { city } : {}), ...(parsed.requestDiet ? { veg: parsed.requestDiet } : {}), ...(parsed.cuisine ? { cuisine: parsed.cuisine } : {}), ...(parsed.quantity ? { quantity: parsed.quantity } : {}), ...(parsed.exclusions.length ? { allergens: parsed.exclusions } : {}), limit: 5 });
+      let modelQuery;
+      if (searchPlanner && !namedRestaurant && !foodQuery) {
+        try { modelQuery = await searchPlanner(turn); } catch { /* Search remains available during provider outages. */ }
+      }
+      const results = await call("search_restaurants", { ...(namedRestaurant ? { query: namedRestaurant } : foodQuery ? { query: foodQuery } : modelQuery ? { query: modelQuery } : {}), ...(match ? { max_price: Number(match[1]) - 1 } : inclusiveCap ? { max_price: Number(inclusiveCap[1]) } : {}), ...(eta ? { max_eta_minutes: Number(eta[1]) } : {}), ...(spice !== undefined ? { min_spice_level: 3 } : {}), ...(city ? { city } : {}), ...(parsed.requestDiet ? { veg: parsed.requestDiet } : {}), ...(parsed.cuisine ? { cuisine: parsed.cuisine } : {}), ...(parsed.quantity ? { quantity: parsed.quantity } : {}), ...(parsed.exclusions.length ? { allergens: parsed.exclusions } : {}), limit: 5 });
       const candidates = results.restaurants ?? results.results ?? [];
       if (!candidates.length) return { reply: results.message ?? `I couldn’t verify a matching ${namedRestaurant ? "restaurant" : "meal"} under those constraints. Would you like to change one requirement?`, state: "clarifying", results };
-      if (/\border\b/i.test(turn) && !namedRestaurant && candidates[0].dishes?.[0]) {
+      if (/\border\b/i.test(turn) && !namedRestaurant && candidates.length === 1 && candidates[0].dishes?.length === 1) {
         const chosen = candidates[0].dishes[0];
         const quantity = parsed.quantity ?? 1;
         const cart = await call("add_to_cart", { dish_id: chosen.dish_id, quantity });
