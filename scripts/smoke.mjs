@@ -45,6 +45,12 @@ try {
   assert.equal(menu.status, 200);
   assert.equal(menu.value.dishes.length, 25);
   assert.equal(menu.value.dishes.find((dish) => dish.dish_id === "D2114")?.price_inr, 272);
+  const searched = await call("/api/restaurants?query=D2114&max_price=300", { token });
+  assert.equal(searched.status, 200);
+  const selected = searched.value.restaurants?.flatMap((restaurant) => restaurant.dishes).find((dish) => dish.dish_id === "D2114");
+  assert.equal(selected?.match_evidence?.dish_id, "D2114");
+  assert.equal(selected?.match_evidence?.total_for_quantity_inr, 272);
+  assert.equal(selected?.match_evidence?.max_price_inr, 300);
   const closed = await call("/api/cart", { token, method: "POST", body: { dish_id: "D0305" } });
   assert.equal(closed.status, 400);
   assert.equal(closed.value.code, "CLOSED");

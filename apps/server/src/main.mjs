@@ -63,6 +63,18 @@ app.setErrorHandler(routeError);
 app.get("/health/live", async () => ({ ok: true }));
 app.get("/health/ready", async () => { await pool.query("SELECT 1"); return { ok: true }; });
 
+function searchFilters(query = {}) {
+  const filters = { ...query };
+  for (const key of ["min_rating", "max_price", "max_eta_minutes", "min_spice_level", "max_spice_level", "quantity", "limit", "offset"]) {
+    if (filters[key] === undefined) continue;
+    if (typeof filters[key] !== "string" && typeof filters[key] !== "number") throw Object.assign(new Error(`Invalid ${key} filter.`), { code: "INVALID_CONSTRAINT" });
+    const value = Number(filters[key]);
+    if (!Number.isFinite(value) || (key !== "min_rating" && !Number.isSafeInteger(value))) throw Object.assign(new Error(`Invalid ${key} filter.`), { code: "INVALID_CONSTRAINT" });
+    filters[key] = value;
+  }
+  return filters;
+}
+
 app.post("/api/auth/signup", async (request, reply) => {
   if (request.headers.origin !== webOrigin) return reply.code(403).send({ code: "ORIGIN_DENIED", message: "Use the configured web origin." });
   const created = await signup(pool, request.body ?? {});
@@ -111,7 +123,7 @@ app.post("/api/orders", { preHandler: requireBearer }, async (request) => commer
 app.get("/api/orders", { preHandler: requireBearer }, async (request) => commerce.listOrders(request.userId));
 app.get("/api/orders/:id", { preHandler: requireBearer }, async (request) => commerce.trackOrder(request.userId, { order_id: request.params.id }));
 app.post("/api/orders/:id/cancel", { preHandler: requireBearer }, async (request) => commerce.cancelOrder(request.userId, { order_id: request.params.id }));
-app.get("/api/restaurants", { preHandler: requireBearer }, async (request) => commerce.searchRestaurants(request.userId, request.query ?? {}));
+app.get("/api/restaurants", { preHandler: requireBearer }, async (request) => commerce.searchRestaurants(request.userId, searchFilters(request.query)));
 app.get("/api/restaurants/:id/menu", { preHandler: requireBearer }, async (request) => commerce.getMenu(request.userId, { restaurant_id: request.params.id }));
 app.post("/api/chat", { preHandler: requireBearer }, async (request) => {
   const directToken = request.authMode === "bearer" ? request.headers.authorization.slice(7) : null;

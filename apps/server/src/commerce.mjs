@@ -112,15 +112,31 @@ export function createCommerce(pool) {
     const results = [];
     for (const row of rows) {
       const menu = await getMenu(userId, { restaurant_id: row.id });
-      const matches = menu.dishes.filter((dish) => dish.eligibility.eligible &&
-        evaluateDish(userProfile, { ...dish, veg_type: dish.veg_type, allergens: dish.allergens }, { city: menu.restaurant.city, is_open: menu.restaurant.is_open }, { diet: args.veg, allergens: args.allergens ?? [], city: userProfile.city }).eligible &&
+      const matches = menu.dishes.map((dish) => ({ ...dish, request_eligibility: evaluateDish(userProfile, dish, { city: menu.restaurant.city, is_open: menu.restaurant.is_open }, { diet: args.veg, allergens: args.allergens ?? [], city: userProfile.city }) })).filter((dish) => dish.eligibility.eligible && dish.request_eligibility.eligible &&
         (args.cuisine === undefined || menu.restaurant.cuisine.toLowerCase().includes(args.cuisine.toLowerCase())) &&
         (args.min_rating === undefined || menu.restaurant.rating >= args.min_rating) &&
         (args.max_price === undefined || dish.price_inr * (args.quantity ?? 1) <= args.max_price) &&
         (args.max_eta_minutes === undefined || dish.eta_minutes <= args.max_eta_minutes) &&
-        (args.query === undefined || dish.name.toLowerCase().includes(args.query.toLowerCase()) || menu.restaurant.name.toLowerCase().includes(args.query.toLowerCase())) &&
+        (args.query === undefined || dish.dish_id.toLowerCase() === args.query.toLowerCase() || menu.restaurant.id.toLowerCase() === args.query.toLowerCase() || dish.name.toLowerCase().includes(args.query.toLowerCase()) || menu.restaurant.name.toLowerCase().includes(args.query.toLowerCase())) &&
         (args.max_spice_level === undefined || dish.spice_level <= args.max_spice_level) &&
-        (args.min_spice_level === undefined || dish.spice_level >= args.min_spice_level));
+        (args.min_spice_level === undefined || dish.spice_level >= args.min_spice_level)).map((dish) => ({
+          ...dish,
+          match_evidence: {
+            dish_id: dish.dish_id,
+            city: menu.restaurant.city,
+            restaurant_open: menu.restaurant.is_open,
+            requested_diet: args.veg ?? userProfile.diet,
+            requested_exclusions: dish.request_eligibility.evidence.requested_exclusions,
+            quantity: args.quantity ?? 1,
+            total_for_quantity_inr: dish.price_inr * (args.quantity ?? 1),
+            max_price_inr: args.max_price ?? null,
+            eta_minutes: dish.eta_minutes,
+            max_eta_minutes: args.max_eta_minutes ?? null,
+            spice_level: dish.spice_level,
+            min_spice_level: args.min_spice_level ?? null,
+            max_spice_level: args.max_spice_level ?? null,
+          },
+        }));
       if (matches.length) results.push({ ...menu.restaurant, dishes: matches.slice(0, 5) });
     }
     return { restaurants: results.slice(args.offset ?? 0, (args.offset ?? 0) + (args.limit ?? 20)), count: results.length, city };
