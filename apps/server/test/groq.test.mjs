@@ -23,6 +23,10 @@ test("Groq planner accepts only one bounded read-only search proposal", async ()
   const reply = (args) => createGroqSearchPlanner({ apiKey: "test-secret", fetchImpl: async () => ({ ok: true, json: async () => ({ choices: [{ message: { tool_calls: [{ function: { name: "search_catalogue", arguments: JSON.stringify(args) } }] } }] }) }) });
   assert.equal(await reply({ ...typed, query: "secret dish" })("find dosa"), null);
   assert.equal(await reply({ ...typed, query: "dosa" })("no dosa please"), null);
+  const cityTarget = await reply({ ...typed, target: "Bengaluru" })("find dosa in Bengaluru");
+  assert.equal(cityTarget.target, null);
+  const inventedTarget = await reply({ ...typed, target: "pizza" })("find dosa");
+  assert.equal(inventedTarget.target, null);
   assert.equal(await reply({ ...typed, confidence: 0.2 })("find dosa"), null);
   const numbers = await reply({ ...typed, quantity: 10, time_minutes: 15, max_price_inr: 300, ambiguous: true })("dosa for 10 people within 15 minutes under 300");
   assert.equal(numbers.quantity, 10);
