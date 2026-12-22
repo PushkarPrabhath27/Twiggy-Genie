@@ -11,6 +11,7 @@ import { createConversationStore } from "./chat/store.mjs";
 import { createOrderEventsHandler } from "./order-events.mjs";
 import { updateProfile } from "./profile.mjs";
 import { signup, login, logout, authenticateSession, sessionCookie, clearSessionCookie, validateCookieMutation } from "./auth.mjs";
+import { consumeEvalRateLimit, revokeEvalToken } from "./eval-auth.mjs";
 
 const app = Fastify({ logger: { redact: ["req.headers.authorization", "req.headers.cookie", "req.body.token", "res.headers.set-cookie"] }, bodyLimit: 65536 });
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL ?? "postgres://twiggy:twiggy_local_only@localhost:5432/twiggy_genie", max: 10 });
@@ -101,10 +102,15 @@ app.post("/api/auth/logout", async (request, reply) => {
 app.post("/api/eval/token", async (request, reply) => {
   const body = request.body ?? {};
   const city = body.city;
-  if (!diets.has(body.diet) || !cities[city] || !Array.isArray(body.allergens) || body.allergens.some((x) => typeof x !== "string") || (body.budget !== undefined && (!Number.isInteger(body.budget) || body.budget < 0))) return reply.code(400).send({ code: "INVALID_PROFILE", message: "Provide diet, allergens and a supported city." });
+  if (!diets.has(body.diet) || !cities[city] || !Array.isArray(body.allergens) || body.allergens.some((x) => typeof x !== "string") || (body.budget !== undefined && (!Number.isInteger(body.budget) || body.budget < 0 || body.budget > 2147483647))) return reply.code(400).send({ code: "INVALID_PROFILE", message: "Provide diet, allergens and a supported city." });
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    if (!await consumeEvalRateLimit(client, request.ip)) {
+      await client.query("ROLLBACK");
+      reply.header("Retry-After", "3600");
+      return reply.code(429).send({ code: "RATE_LIMITED", message: "Please retry the demo token request later." });
+    }
     const user = (await client.query("INSERT INTO users DEFAULT VALUES RETURNING id")).rows[0];
     const [lat, lng] = cities[city];
     await client.query("INSERT INTO profiles(user_id,city,lat,lng,diet,allergens,budget_inr) VALUES($1,$2,$3,$4,$5,$6,$7)", [user.id, city, lat, lng, body.diet, body.allergens, body.budget ?? null]);
@@ -114,6 +120,11 @@ app.post("/api/eval/token", async (request, reply) => {
     return { token };
   } catch (error) { await client.query("ROLLBACK"); throw error; }
   finally { client.release(); }
+});
+app.post("/api/eval/revoke", { preHandler: requireBearer }, async (request) => {
+  const token = request.headers.authorization?.slice(7);
+  if (!token) return { revoked: false };
+  return { revoked: await revokeEvalToken(pool, token, request.userId) };
 });
 
 app.get("/api/profile", { preHandler: requireBearer }, async (request) => commerce.profile(request.userId));

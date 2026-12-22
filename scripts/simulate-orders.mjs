@@ -1,4 +1,5 @@
 import pg from "pg";
+import { cleanupExpiredEvalUsers } from "../apps/server/src/eval-cleanup.mjs";
 
 const connectionString = process.env.DATABASE_URL ?? "postgres://twiggy:twiggy_local_only@localhost:5432/twiggy_genie";
 const intervalMs = Number(process.env.SIMULATOR_INTERVAL_MS ?? 1000);
@@ -11,6 +12,7 @@ const next = new Map([
   ["OUT_FOR_DELIVERY", "DELIVERED"],
 ]);
 let stopped = false;
+let nextCleanupAt = 0;
 
 async function advanceOne() {
   const client = await pool.connect();
@@ -37,6 +39,16 @@ async function advanceOne() {
 
 async function loop() {
   while (!stopped) {
+    if (Date.now() >= nextCleanupAt) {
+      try {
+        const removed = await cleanupExpiredEvalUsers(pool);
+        if (removed) process.stdout.write(JSON.stringify({ expired_eval_users_removed: removed }) + "\n");
+        nextCleanupAt = Date.now() + 60 * 60 * 1000;
+      } catch (error) {
+        process.stderr.write(`eval cleanup failed: ${error.message}\n`);
+        nextCleanupAt = Date.now() + 60 * 1000;
+      }
+    }
     try { await advanceOne(); }
     catch (error) { process.stderr.write(`simulator transition failed: ${error.message}\n`); }
     await new Promise((resolve) => setTimeout(resolve, intervalMs));

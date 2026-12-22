@@ -246,7 +246,12 @@ try {
   const signedIn = await call("/api/auth/login", { method: "POST", headers: { Origin: origin }, body: { email, password } });
   assert.equal(signedIn.status, 200, JSON.stringify(signedIn.value));
   assert.notEqual(signedIn.setCookie?.split(";", 1)[0], cookie);
-  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "idempotent retry and key mismatch", "replay denial", "order ownership", "latest-order MCP chat tracking", "SSE chat status/delta/result", "idempotent cancellation", "owner-scoped order SSE replay", "profile edit invalidates preview", "cart constraint edit invalidates preview", "profile diet cannot be relaxed", "price change requires requote", "expired preview rejected", "20-way single placement", "high-value distinct second approval", "mixed chat consent edits cart without placement", "turn replay and restart-safe approval expiry", "account cookie, CSRF, logout and login"] }) + "\n");
+  assert.equal((await call("/api/eval/token", { method: "POST", body: { diet: "veg", allergens: [], city: "Bengaluru", budget: 2147483648 } })).status, 400);
+  const revoked = await call("/api/eval/revoke", { token, method: "POST", body: {} });
+  assert.equal(revoked.status, 200);
+  assert.equal(revoked.value.revoked, true);
+  assert.equal((await call("/api/profile", { token })).status, 401);
+  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "idempotent retry and key mismatch", "replay denial", "order ownership", "latest-order MCP chat tracking", "SSE chat status/delta/result", "idempotent cancellation", "owner-scoped order SSE replay", "profile edit invalidates preview", "cart constraint edit invalidates preview", "profile diet cannot be relaxed", "price change requires requote", "expired preview rejected", "20-way single placement", "high-value distinct second approval", "mixed chat consent edits cart without placement", "turn replay and restart-safe approval expiry", "account cookie, CSRF, logout and login", "eval budget bound and bearer revocation"] }) + "\n");
 } finally {
   server.kill("SIGTERM");
   if (server.exitCode === null) await Promise.race([once(server, "exit"), new Promise((resolve) => setTimeout(resolve, 2000))]);
