@@ -16,11 +16,11 @@ test("authenticated Streamable HTTP lists and invokes the eight commerce tools",
     addToCart: async (user, args) => {
       invocations.push(["add_to_cart", user]);
       if (args.dish_id === "D9999") { const error = new Error("Dish does not meet your restrictions."); error.code = "ALLERGEN_CONFLICT"; error.publicMessage = "This dish conflicts with an active allergen restriction."; throw error; }
-      return { ok: true, dish_id: args.dish_id };
+      return { ok: true, dish_id: args.dish_id, request_diet: args.request_diet };
     },
     viewCart: async (user) => { invocations.push(["view_cart", user]); return { lines: [], total_inr: 0 }; },
     previewOrder: async (user) => { invocations.push(["preview_order", user]); return { valid: false }; },
-    placeOrder: async (user) => { invocations.push(["place_order", user]); return { error: "NO_PREVIEW" }; },
+    placeOrder: async (user, args) => { invocations.push(["place_order", user]); return { received_idempotency_key: args.idempotency_key }; },
     trackOrder: async (user) => { invocations.push(["track_order", user]); return { status: "PLACED" }; },
     cancelOrder: async (user) => { invocations.push(["cancel_order", user]); return { status: "CANCELLED" }; },
   };
@@ -49,11 +49,16 @@ test("authenticated Streamable HTTP lists and invokes the eight commerce tools",
   const malformed = await client.callTool({ name: "get_menu", arguments: { restaurant_id: "not-an-id" } });
   assert.equal(malformed.isError, true);
   await client.callTool({ name: "get_menu", arguments: { restaurant_id: "R001" } });
+  const dietEdit = await client.callTool({ name: "add_to_cart", arguments: { operation: "constraints_only", request_diet: "jain" } });
+  assert.equal(dietEdit.structuredContent.request_diet, "jain");
   await client.callTool({ name: "view_cart", arguments: {} });
   await client.callTool({ name: "preview_order", arguments: {} });
-  await client.callTool({ name: "place_order", arguments: { confirmation_id: "1234567890123456" } });
+  const keyedPlace = await client.callTool({ name: "place_order", arguments: { confirmation_id: "1234567890123456", idempotency_key: "mcp-key-123" } });
+  assert.equal(keyedPlace.structuredContent.received_idempotency_key, "mcp-key-123");
   const tracked = await client.callTool({ name: "track_order", arguments: { order_id: "00000000-0000-4000-8000-000000000001" } });
   assert.equal(tracked.isError, undefined);
+  const latest = await client.callTool({ name: "track_order", arguments: {} });
+  assert.equal(latest.isError, undefined);
   await client.callTool({ name: "cancel_order", arguments: { order_id: "00000000-0000-4000-8000-000000000001" } });
   const calledNames = new Set(invocations.map(([name]) => name));
   assert.deepEqual([...calledNames].sort(), [...names].sort());

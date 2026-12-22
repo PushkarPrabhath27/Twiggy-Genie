@@ -241,8 +241,10 @@ export function createCommerce(pool) {
     });
   }
 
-  async function trackOrder(userId, { order_id }) {
-    const order = (await pool.query("SELECT * FROM orders WHERE id=$1 AND user_id=$2", [order_id, userId])).rows[0];
+  async function trackOrder(userId, { order_id } = {}) {
+    const order = order_id
+      ? (await pool.query("SELECT * FROM orders WHERE id=$1 AND user_id=$2", [order_id, userId])).rows[0]
+      : (await pool.query("SELECT * FROM orders WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1", [userId])).rows[0];
     if (!order) throw error("NOT_FOUND", "Order not found.");
     const events = (await pool.query("SELECT sequence,status,occurred_at FROM order_events WHERE order_id=$1 ORDER BY sequence", [order_id])).rows;
     return { order_id: order.id, status: order.status, total_inr: order.total_inr, events };

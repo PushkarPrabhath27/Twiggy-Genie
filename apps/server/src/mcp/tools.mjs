@@ -5,7 +5,7 @@ const empty = z.object({});
 const searchInput = z.object({ query: z.string().optional(), cuisine: z.string().optional(), city: z.string().optional(), veg: z.enum(["veg", "jain", "eggetarian", "nonveg"]).optional(), min_rating: z.number().min(0).max(5).optional(), max_price: z.number().int().nonnegative().optional(), max_eta_minutes: z.number().int().positive().optional(), min_spice_level: z.number().int().min(0).max(5).optional(), max_spice_level: z.number().int().min(0).max(5).optional(), quantity: z.number().int().positive().max(100).optional(), allergens: z.array(z.string()).optional(), limit: z.number().int().positive().max(30).optional(), offset: z.number().int().nonnegative().optional() });
 const idInput = z.object({ restaurant_id: z.string().regex(/^R\d{3}$/) });
 const addInput = z.object({ dish_id: z.string().regex(/^D\d{4}$/).optional(), quantity: z.number().int().nonnegative().max(99).optional(), operation: z.enum(["add", "set", "remove", "constraints_only"]).optional(), expected_cart_version: z.number().int().nonnegative().optional(), max_total_inr: z.number().int().nonnegative().optional(), max_eta_minutes: z.number().int().positive().optional(), request_diet: z.enum(["veg", "jain", "eggetarian", "nonveg"]).optional(), excluded_allergens: z.array(z.string()).optional() });
-const orderIdInput = z.object({ order_id: z.string().uuid() });
+const trackInput = z.object({ order_id: z.string().uuid().optional() });
 const placeInput = z.object({ confirmation_id: z.string().min(16).max(256), idempotency_key: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/).optional() });
 
 function result(value) {
@@ -34,7 +34,7 @@ export function createToolServer({ commerce, userId }) {
   add("view_cart", "Read the authenticated user's current cart and blockers.", empty, () => commerce.viewCart(userId));
   add("preview_order", "Create an expiring quote; this does not place an order.", empty, () => commerce.previewOrder(userId));
   add("place_order", "Redeem a current confirmation capability; high-value orders require a second distinct capability.", placeInput, (args) => commerce.placeOrder(userId, args));
-  add("track_order", "Read status and timeline for an owned order ID.", orderIdInput, (args) => commerce.trackOrder(userId, args));
+  add("track_order", "Read status and timeline for an owned order; omit order_id for the latest.", trackInput, (args) => commerce.trackOrder(userId, args));
   add("cancel_order", "Cancel an owned order only while its persisted state permits cancellation.", z.object({ order_id: z.string().min(1), reason: z.string().max(300).optional() }), (args) => commerce.cancelOrder(userId, args));
   return server;
 }

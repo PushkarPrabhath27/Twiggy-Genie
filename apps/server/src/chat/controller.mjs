@@ -149,6 +149,16 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         return { reply: `Set ${cart.lines[0].name} to two. ${summarizeCart(changed)}`, state: "editing", cart: changed };
       }
 
+      if (/\b(?:track|where|status|my orders)\b/i.test(turn) && /\border(?:s)?\b/i.test(turn)) {
+        try {
+          const tracked = await call("track_order", {});
+          return { reply: `Your latest order ${tracked.order_id} is ${tracked.status}.`, state: "tracking", order: tracked };
+        } catch (cause) {
+          if (!String(cause.message).includes('"NOT_FOUND"')) throw cause;
+          return { reply: "You do not have a simulated order to track yet.", state: "exploring" };
+        }
+      }
+
       if (/\b(cart|basket|what have i|review order)\b/i.test(turn)) {
         const cart = await call("view_cart");
         return { reply: summarizeCart(cart), state: "editing", cart };

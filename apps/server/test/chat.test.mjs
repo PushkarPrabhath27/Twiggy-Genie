@@ -13,7 +13,7 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
     viewCart: async () => ({ lines: [{ name: "Meal", dish_id: "D0001", quantity: 1 }], total_inr: 272, eta_minutes: 18 }),
     previewOrder: async () => { calls.push(["preview_order", {}]); return { lines: [{ name: "Meal", dish_id: "D0001", quantity: 1 }], total_inr: 272, eta_minutes: 18, confirmation_id: "a12345678901234567890", stage: 1 }; },
     placeOrder: async (_user, args) => { calls.push(["place_order", args]); return { order_id: "order", status: "PLACED" }; },
-    trackOrder: async () => ({ status: "PLACED" }),
+    trackOrder: async () => { calls.push(["track_order", {}]); return { order_id: "latest-order", status: "PLACED" }; },
     cancelOrder: async () => ({ status: "CANCELLED" }),
   };
   const app = createMcpFastifyApp({ host: "127.0.0.1" });
@@ -28,6 +28,12 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   await turn("no peanuts", "allergy");
   assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.operation === "constraints_only" && args.excluded_allergens?.[0] === "peanut"), true);
   assert.equal(calls.some(([name]) => name === "place_order"), false);
+
+  calls.length = 0;
+  const tracked = await turn("where is my order", "tracking");
+  assert.equal(tracked.state, "tracking");
+  assert.equal(tracked.order?.status, "PLACED");
+  assert.equal(calls.some(([name]) => name === "track_order"), true);
 
   calls.length = 0;
   await turn("place order", "mixed");

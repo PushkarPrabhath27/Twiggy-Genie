@@ -70,6 +70,9 @@ try {
   const owned = await call(`/api/orders/${placed.value.order_id}`, { token });
   assert.equal(owned.status, 200);
   assert.equal(owned.value.total_inr, 272);
+  const latestByChat = await call("/api/chat", { token, method: "POST", body: { text: "where is my order" } });
+  assert.equal(latestByChat.status, 200, JSON.stringify(latestByChat.value));
+  assert.equal(latestByChat.value.order?.order_id, placed.value.order_id);
   const foreign = await call(`/api/orders/${placed.value.order_id}`, { token: second.value.token });
   assert.equal(foreign.status, 404);
   assert.equal((await call("/api/cart", { token: second.value.token, method: "POST", body: { dish_id: "D2114" } })).status, 200);
@@ -140,7 +143,7 @@ try {
   const signedIn = await call("/api/auth/login", { method: "POST", headers: { Origin: origin }, body: { email, password } });
   assert.equal(signedIn.status, 200, JSON.stringify(signedIn.value));
   assert.notEqual(signedIn.setCookie?.split(";", 1)[0], cookie);
-  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "idempotent retry and key mismatch", "replay denial", "order ownership", "profile edit invalidates preview", "cart constraint edit invalidates preview", "profile diet cannot be relaxed", "20-way single placement", "high-value distinct second approval", "account cookie, CSRF, logout and login"] }) + "\n");
+  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "idempotent retry and key mismatch", "replay denial", "order ownership", "latest-order MCP chat tracking", "profile edit invalidates preview", "cart constraint edit invalidates preview", "profile diet cannot be relaxed", "20-way single placement", "high-value distinct second approval", "account cookie, CSRF, logout and login"] }) + "\n");
 } finally {
   server.kill("SIGTERM");
   if (server.exitCode === null) await Promise.race([once(server, "exit"), new Promise((resolve) => setTimeout(resolve, 2000))]);
