@@ -1,5 +1,6 @@
 import { Client } from "@modelcontextprotocol/client";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { randomUUID } from "node:crypto";
 
 const affirmatives = new Set(["yes", "yes please", "place order", "confirm", "confirm order", "go ahead"]);
 const idPattern = /\bD\d{4}\b/i;
@@ -74,14 +75,10 @@ function publicPreview(preview) {
   return safe;
 }
 
-/**
- * Stateless HTTP adapter. Persist conversationState by (userId, conversationId)
- * in the caller; never persist raw capabilities client-side. The adapter itself
- * retains only a short-lived pending confirmation map in server memory.
- */
-export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://127.0.0.1:3000/mcp", maxCalls = 4 } = {}) {
+/** The optional store persists turn identities and state, never raw capabilities. */
+export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://127.0.0.1:3000/mcp", maxCalls = 4, store } = {}) {
   const pending = new Map();
-  return async function handleTurn({ userId, token, text, conversationId = "default" }) {
+  const core = async function handleTurn({ userId, token, text, conversationId = "default", previousState }) {
     if (!userId || !token) throw new TypeError("Authenticated userId and bearer token are required.");
     if (typeof text !== "string" || !text.trim()) return { reply: "Tell me what you would like to eat.", state: "exploring" };
     const key = `${userId}:${conversationId}`;
@@ -102,6 +99,10 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         return structuredOf(response);
       };
       const active = pending.get(key);
+      if (!active && ["awaiting_approval", "awaiting_second_approval"].includes(previousState)) {
+        await call("add_to_cart", { operation: "constraints_only" });
+        if (affirmatives.has(turn.toLowerCase())) return { reply: "That approval expired after a restart or another session. Please request a fresh preview.", state: "editing" };
+      }
       const parsed = readConstraints(turn);
       if (parsed.unknownSafety || /\bvegan\b/i.test(turn)) {
         if (active) {
@@ -201,6 +202,18 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       return { reply: `I found ${candidates.length} matching options. Here are the verified results; choose a dish ID to add it, or tell me what you want changed.`, state: "choosing", results };
     } finally {
       await client.close().catch(() => {});
+    }
+  };
+  if (!store) return core;
+  return async function durableTurn(input) {
+    const { userId, text, conversationId = "default" } = input;
+    const turnId = input.turnId ?? randomUUID();
+    if (!userId || typeof text !== "string" || !text.trim()) return core(input);
+    try {
+      return await store.executeTurn({ userId, conversationId, turnId, text: text.trim() }, ({ previousState }) => core({ ...input, conversationId, previousState }));
+    } catch (cause) {
+      pending.delete(`${userId}:${conversationId}`);
+      throw cause;
     }
   };
 }

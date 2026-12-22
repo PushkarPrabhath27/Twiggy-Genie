@@ -29,6 +29,30 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.operation === "constraints_only" && args.excluded_allergens?.[0] === "peanut"), true);
   assert.equal(calls.some(([name]) => name === "place_order"), false);
 
+  const saved = new Map();
+  const store = {
+    executeTurn: async ({ turnId, text }, runner) => {
+      if (saved.has(turnId)) {
+        const prior = saved.get(turnId);
+        if (prior.text !== text) throw Object.assign(new Error("Turn ID reused."), { code: "TURN_ID_REUSED" });
+        return prior.result;
+      }
+      const result = await runner({ previousState: "exploring" });
+      saved.set(turnId, { text, result });
+      return result;
+    },
+  };
+  const durable = createChatController({ mcpUrl: url, store });
+  const beforeReplay = calls.length;
+  const firstTracked = await durable({ userId: "user-one", token: "test-token", text: "where is my order", turnId: "turn-replay-001" });
+  const afterFirst = calls.length;
+  const replayTracked = await durable({ userId: "user-one", token: "test-token", text: "where is my order", turnId: "turn-replay-001" });
+  assert.equal(afterFirst, beforeReplay + 1);
+  assert.equal(calls.length, afterFirst);
+  assert.deepEqual(replayTracked, firstTracked);
+  await assert.rejects(durable({ userId: "user-one", token: "test-token", text: "add D2114", turnId: "turn-replay-001" }), (cause) => cause.code === "TURN_ID_REUSED");
+  assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.dish_id === "D2114"), false);
+
   await assert.rejects(turn("add D9999", "missing-id"), (cause) => cause.code === "NOT_FOUND");
 
   calls.length = 0;

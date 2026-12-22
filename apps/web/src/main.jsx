@@ -110,7 +110,7 @@ function App() {
       if (!token) throw new Error('Create a demo profile before starting a conversation.');
       messageId = crypto.randomUUID();
       setMessages(m => [...m, { id: messageId, role: 'assistant', text: '' }]);
-      const response = await fetch(`${API}/api/chat/stream`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ text: input }) });
+      const response = await fetch(`${API}/api/chat/stream`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ text: input, turn_id: crypto.randomUUID() }) });
       if (!response.ok) throw new Error(`Genie is unavailable (${response.status}). Your cart has not changed.`);
       let data;
       await readChatStream(response, (event, payload) => {

@@ -79,6 +79,7 @@ try {
   const latestByChat = await call("/api/chat", { token, method: "POST", body: { text: "where is my order" } });
   assert.equal(latestByChat.status, 200, JSON.stringify(latestByChat.value));
   assert.equal(latestByChat.value.order?.order_id, placed.value.order_id);
+  assert.deepEqual(latestByChat.value.order?.events?.map((event) => event.status), ["PLACED"]);
   const streamed = await fetch(`${base}/api/chat/stream`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ text: "where is my order" }), signal: AbortSignal.timeout(8000) });
   assert.equal(streamed.status, 200);
   assert.match(streamed.headers.get("content-type"), /text\/event-stream/);
@@ -93,6 +94,13 @@ try {
   const cancelledAgain = await call(`/api/orders/${placed.value.order_id}/cancel`, { token, method: "POST", body: {} });
   assert.equal(cancelledAgain.status, 200);
   assert.equal(cancelledAgain.value.status, "CANCELLED");
+  const foreignEvents = await fetch(`${base}/api/orders/${placed.value.order_id}/events`, { headers: { Authorization: `Bearer ${second.value.token}` }, signal: AbortSignal.timeout(8000) });
+  assert.equal(foreignEvents.status, 404);
+  const ownEvents = await fetch(`${base}/api/orders/${placed.value.order_id}/events`, { headers: { Authorization: `Bearer ${token}`, "Last-Event-ID": "1" }, signal: AbortSignal.timeout(8000) });
+  assert.equal(ownEvents.status, 200);
+  const ownEventText = await ownEvents.text();
+  assert.match(ownEventText, /id: 2\nevent: order_status/);
+  assert.doesNotMatch(ownEventText, /id: 1\nevent: order_status/);
   assert.equal((await call("/api/cart", { token: second.value.token, method: "POST", body: { dish_id: "D2114" } })).status, 200);
   const beforeProfileEdit = await call("/api/orders/preview", { token: second.value.token, method: "POST", body: {} });
   assert.equal(beforeProfileEdit.status, 200);
@@ -189,6 +197,39 @@ try {
   assert.equal(mixedEdit.value.cart?.lines?.[0]?.quantity, 2);
   const mixedOrders = await call("/api/orders", { token: mixedToken });
   assert.equal(mixedOrders.value.orders?.length, 0);
+  const replayBody = { text: "cart", conversation_id: "turn-replay", turn_id: "turn-replay-0001" };
+  const firstTurn = await call("/api/chat", { token: mixedToken, method: "POST", body: replayBody });
+  const repeatedTurn = await call("/api/chat", { token: mixedToken, method: "POST", body: replayBody });
+  assert.equal(firstTurn.status, 200);
+  assert.deepEqual(repeatedTurn.value, firstTurn.value);
+  const changedTurn = await call("/api/chat", { token: mixedToken, method: "POST", body: { ...replayBody, text: "something else" } });
+  assert.equal(changedTurn.status, 400);
+  assert.equal(changedTurn.value.code, "TURN_ID_REUSED");
+  const beforeRestart = await call("/api/chat", { token: mixedToken, method: "POST", body: { text: "place order", conversation_id: "restart-approval", turn_id: "restart-preview-0001" } });
+  assert.equal(beforeRestart.status, 200);
+  assert.equal(beforeRestart.value.state, "awaiting_approval");
+  const siblingPort = 3106;
+  const siblingBase = `http://127.0.0.1:${siblingPort}`;
+  const sibling = spawn(process.execPath, ["apps/server/src/main.mjs"], { env: { ...process.env, PORT: String(siblingPort), MCP_URL: `${siblingBase}/mcp` }, stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    let siblingReady = false;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      if (sibling.exitCode !== null) throw new Error("sibling server exited before readiness");
+      try { siblingReady = (await fetch(`${siblingBase}/health/ready`, { signal: AbortSignal.timeout(1000) })).ok; } catch {}
+      if (siblingReady) break;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    assert.equal(siblingReady, true);
+    const restartResponse = await fetch(`${siblingBase}/api/chat`, { method: "POST", headers: { Authorization: `Bearer ${mixedToken}`, "Content-Type": "application/json" }, body: JSON.stringify({ text: "yes", conversation_id: "restart-approval", turn_id: "restart-approval-0002" }), signal: AbortSignal.timeout(8000) });
+    const afterRestart = await restartResponse.json();
+    assert.equal(restartResponse.status, 200, JSON.stringify(afterRestart));
+    assert.equal(afterRestart.state, "editing");
+    assert.match(afterRestart.reply, /fresh preview/i);
+  } finally {
+    sibling.kill("SIGTERM");
+    if (sibling.exitCode === null) await Promise.race([once(sibling, "exit"), new Promise((resolve) => setTimeout(resolve, 2000))]);
+  }
+  assert.equal((await call("/api/orders", { token: mixedToken })).value.orders.length, 0);
   const origin = "http://localhost:5173";
   const email = `smoke-${Date.now()}@example.test`;
   const password = "safe-test-password-2026";
@@ -205,7 +246,7 @@ try {
   const signedIn = await call("/api/auth/login", { method: "POST", headers: { Origin: origin }, body: { email, password } });
   assert.equal(signedIn.status, 200, JSON.stringify(signedIn.value));
   assert.notEqual(signedIn.setCookie?.split(";", 1)[0], cookie);
-  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "idempotent retry and key mismatch", "replay denial", "order ownership", "latest-order MCP chat tracking", "SSE chat status/delta/result", "idempotent cancellation", "profile edit invalidates preview", "cart constraint edit invalidates preview", "profile diet cannot be relaxed", "price change requires requote", "expired preview rejected", "20-way single placement", "high-value distinct second approval", "mixed chat consent edits cart without placement", "account cookie, CSRF, logout and login"] }) + "\n");
+  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "idempotent retry and key mismatch", "replay denial", "order ownership", "latest-order MCP chat tracking", "SSE chat status/delta/result", "idempotent cancellation", "owner-scoped order SSE replay", "profile edit invalidates preview", "cart constraint edit invalidates preview", "profile diet cannot be relaxed", "price change requires requote", "expired preview rejected", "20-way single placement", "high-value distinct second approval", "mixed chat consent edits cart without placement", "turn replay and restart-safe approval expiry", "account cookie, CSRF, logout and login"] }) + "\n");
 } finally {
   server.kill("SIGTERM");
   if (server.exitCode === null) await Promise.race([once(server, "exit"), new Promise((resolve) => setTimeout(resolve, 2000))]);

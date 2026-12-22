@@ -7,13 +7,15 @@ import { fileURLToPath } from "node:url";
 import { createCommerce } from "./commerce.mjs";
 import { mountMcp } from "./mcp/mount.mjs";
 import { createChatController } from "./chat/controller.mjs";
+import { createConversationStore } from "./chat/store.mjs";
+import { createOrderEventsHandler } from "./order-events.mjs";
 import { updateProfile } from "./profile.mjs";
 import { signup, login, logout, authenticateSession, sessionCookie, clearSessionCookie, validateCookieMutation } from "./auth.mjs";
 
 const app = Fastify({ logger: { redact: ["req.headers.authorization", "req.headers.cookie", "req.body.token", "res.headers.set-cookie"] }, bodyLimit: 65536 });
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL ?? "postgres://twiggy:twiggy_local_only@localhost:5432/twiggy_genie", max: 10 });
 const commerce = createCommerce(pool);
-const chat = createChatController({ mcpUrl: process.env.MCP_URL ?? `http://127.0.0.1:${process.env.PORT ?? 3000}/mcp` });
+const chat = createChatController({ mcpUrl: process.env.MCP_URL ?? `http://127.0.0.1:${process.env.PORT ?? 3000}/mcp`, store: createConversationStore(pool) });
 const cities = { Bengaluru: [12.9716, 77.5946], Mumbai: [19.076, 72.8777], Delhi: [28.6139, 77.209], Hyderabad: [17.385, 78.4867], Chennai: [13.0827, 80.2707], Pune: [18.5204, 73.8567] };
 const diets = new Set(["veg", "jain", "eggetarian", "nonveg"]);
 const sha = (token) => createHash("sha256").update(token).digest();
@@ -54,7 +56,7 @@ async function requireBearer(request, reply) {
 }
 
 function routeError(error, request, reply) {
-  const known = new Set(["UNAUTHORIZED", "NOT_FOUND", "INVALID_ACCOUNT", "INVALID_CREDENTIALS", "ACCOUNT_EXISTS", "INVALID_PROFILE", "INVALID_QUANTITY", "INVALID_DISH", "INVALID_CONSTRAINT", "CONSTRAINT_RELAXATION", "UNSUPPORTED_EDIT", "INVALID_CONFIRMATION", "CONFIRMATION_USED", "PREVIEW_EXPIRED", "CART_CHANGED", "EMPTY_CART", "DIET_CONFLICT", "ALLERGEN_CONFLICT", "SAFETY_DATA_UNKNOWN", "CLOSED", "CITY_MISMATCH", "MULTI_RESTAURANT", "OVER_REQUEST_CAP", "OVER_BUDGET", "ETA_LIMIT", "CANCELLATION_CLOSED"]);
+  const known = new Set(["UNAUTHORIZED", "NOT_FOUND", "INVALID_ACCOUNT", "INVALID_CREDENTIALS", "ACCOUNT_EXISTS", "INVALID_PROFILE", "INVALID_QUANTITY", "INVALID_DISH", "INVALID_CONSTRAINT", "CONSTRAINT_RELAXATION", "TURN_ID_REUSED", "TURN_IN_PROGRESS", "TURN_SUPERSEDED", "UNSUPPORTED_EDIT", "INVALID_CONFIRMATION", "CONFIRMATION_USED", "PREVIEW_EXPIRED", "CART_CHANGED", "EMPTY_CART", "DIET_CONFLICT", "ALLERGEN_CONFLICT", "SAFETY_DATA_UNKNOWN", "CLOSED", "CITY_MISMATCH", "MULTI_RESTAURANT", "OVER_REQUEST_CAP", "OVER_BUDGET", "ETA_LIMIT", "CANCELLATION_CLOSED"]);
   if (known.has(error.code)) return reply.code(error.code === "NOT_FOUND" ? 404 : 400).send({ code: error.code, message: error.message });
   request.log.error({ err: error }, "request failed");
   return reply.code(500).send({ code: "INTERNAL", message: "The request could not be completed." });
@@ -122,16 +124,17 @@ app.post("/api/orders/preview", { preHandler: requireBearer }, async (request) =
 app.post("/api/orders", { preHandler: requireBearer }, async (request) => commerce.placeOrder(request.userId, request.body ?? {}));
 app.get("/api/orders", { preHandler: requireBearer }, async (request) => commerce.listOrders(request.userId));
 app.get("/api/orders/:id", { preHandler: requireBearer }, async (request) => commerce.trackOrder(request.userId, { order_id: request.params.id }));
+app.get("/api/orders/:id/events", { preHandler: requireBearer }, createOrderEventsHandler({ pool }));
 app.post("/api/orders/:id/cancel", { preHandler: requireBearer }, async (request) => commerce.cancelOrder(request.userId, { order_id: request.params.id }));
 app.get("/api/restaurants", { preHandler: requireBearer }, async (request) => commerce.searchRestaurants(request.userId, searchFilters(request.query)));
 app.get("/api/restaurants/:id/menu", { preHandler: requireBearer }, async (request) => commerce.getMenu(request.userId, { restaurant_id: request.params.id }));
 async function invokeChat(request) {
   const directToken = request.authMode === "bearer" ? request.headers.authorization.slice(7) : null;
-  if (directToken) return chat({ userId: request.userId, token: directToken, text: request.body?.text, conversationId: request.body?.conversation_id });
+  if (directToken) return chat({ userId: request.userId, token: directToken, text: request.body?.text, conversationId: request.body?.conversation_id, turnId: request.body?.turn_id });
   const scopedToken = randomBytes(32).toString("base64url");
   const tokenHash = sha(scopedToken);
   await pool.query("INSERT INTO api_tokens(token_hash,user_id,scope,expires_at) VALUES($1,$2,'web_internal',now()+interval '2 minutes')", [tokenHash, request.userId]);
-  try { return await chat({ userId: request.userId, token: scopedToken, text: request.body?.text, conversationId: request.body?.conversation_id }); }
+  try { return await chat({ userId: request.userId, token: scopedToken, text: request.body?.text, conversationId: request.body?.conversation_id, turnId: request.body?.turn_id }); }
   finally { await pool.query("UPDATE api_tokens SET revoked_at=now() WHERE token_hash=$1", [tokenHash]); }
 }
 app.post("/api/chat", { preHandler: requireBearer }, invokeChat);
