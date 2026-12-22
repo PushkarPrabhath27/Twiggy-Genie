@@ -2,7 +2,7 @@
 // previews, and order placement remain in the deterministic controller.
 export function createGroqSearchPlanner({
   apiKey = process.env.GROQ_API_KEY,
-  model = process.env.GROQ_MODEL ?? "llama-3.3-70b-versatile",
+  model = process.env.GROQ_MODEL ?? "openai/gpt-oss-20b",
   endpoint = "https://api.groq.com/openai/v1/chat/completions",
   fetchImpl = fetch,
 } = {}) {

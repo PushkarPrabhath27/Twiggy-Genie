@@ -11,6 +11,7 @@ test("Groq planner accepts only one bounded read-only search proposal", async ()
   const planner = createGroqSearchPlanner({ apiKey: "test-secret", fetchImpl });
   assert.equal(await planner("find dosa"), "dosa");
   const body = JSON.parse(request.body);
+  assert.equal(body.model, "openai/gpt-oss-20b");
   assert.deepEqual(body.tools.map((tool) => tool.function.name), ["search_catalogue"]);
   assert.equal(body.tool_choice, "required");
   assert.equal(request.headers.Authorization, "Bearer test-secret");
