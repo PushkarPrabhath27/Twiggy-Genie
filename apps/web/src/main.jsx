@@ -3,6 +3,24 @@ import { createRoot } from 'react-dom/client';
 import './style.css';
 
 const API = import.meta.env.VITE_API_URL || '';
+async function readChatStream(response, onEvent) {
+  if (!response.body) throw new Error('Streaming is unavailable in this browser.');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+    const frames = buffer.split(/\r?\n\r?\n/);
+    buffer = frames.pop() ?? '';
+    for (const frame of frames) {
+      const event = /^event: (.+)$/m.exec(frame)?.[1];
+      const data = /^data: (.+)$/m.exec(frame)?.[1];
+      if (event && data) onEvent(event, JSON.parse(data));
+    }
+    if (done) break;
+  }
+}
 function MatchFacts({ dish }) {
   const facts = dish.match_evidence;
   return <div className="why-fit"><b>Why this fits</b><span>{facts ? `${facts.city} · ${facts.restaurant_open ? 'Open' : 'Closed'} · ${facts.requested_diet} request` : 'Catalogue result'}</span><span>₹{facts?.total_for_quantity_inr ?? dish.price_inr}{facts?.max_price_inr != null ? ` ≤ ₹${facts.max_price_inr} limit` : ''} · {dish.eta_minutes} min ETA{facts?.max_eta_minutes != null ? ` ≤ ${facts.max_eta_minutes} min limit` : ''}</span><span>{dish.prep_minutes} min prep + {dish.eta_minutes - dish.prep_minutes} min estimated travel · Spice {dish.spice_level ?? 'unknown'}/5</span><span>{facts?.requested_exclusions?.length ? `Excluded: ${facts.requested_exclusions.join(', ')}. ` : ''}{dish.allergens?.length ? `Catalogue lists: ${dish.allergens.join(', ')}` : 'No allergens listed in the catalogue'} · Kitchen cross-contact unknown</span></div>;
@@ -74,17 +92,25 @@ function App() {
   async function send(value = text) {
     const input = value.trim(); if (!input || busy) return;
     setMessages(m => [...m, { role: 'user', text: input }]); setText(''); setError(''); setBusy(true);
+    let messageId;
     try {
       if (!token) throw new Error('Create a demo profile before starting a conversation.');
-      const response = await fetch(`${API}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ text: input }) });
+      messageId = crypto.randomUUID();
+      setMessages(m => [...m, { id: messageId, role: 'assistant', text: '' }]);
+      const response = await fetch(`${API}/api/chat/stream`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ text: input }) });
       if (!response.ok) throw new Error(`Genie is unavailable (${response.status}). Your cart has not changed.`);
-      const data = await response.json();
-      setMessages(m => [...m, { role: 'assistant', text: data.reply ?? data.text ?? data.message ?? 'I checked the request.', evidence: data.evidence, action: data.action, results: data.results }]);
+      let data;
+      await readChatStream(response, (event, payload) => {
+        if (event === 'delta') setMessages(m => m.map(item => item.id === messageId ? { ...item, text: item.text + payload.text } : item));
+        if (event === 'result') { data = payload; setMessages(m => m.map(item => item.id === messageId ? { ...item, text: payload.reply ?? 'I checked the request.', evidence: payload.evidence, action: payload.action, results: payload.results } : item)); }
+        if (event === 'error') throw new Error(payload.message || 'Genie could not complete this request.');
+      });
+      if (!data) throw new Error('Genie stopped before completing the reply.');
       if (data.cart) { setCart(data.cart); setPreview(null); }
       if (data.preview?.confirmation_id) setPreview(data.preview);
       if (data.order) { setOrder(data.order); await refreshCart(); }
       else if (!data.cart) await refreshCart();
-    } catch (e) { setError(e.message.includes('Failed to fetch') ? 'Can’t reach Twiggy Genie yet. Check that the local API is running, then try again.' : e.message); }
+    } catch (e) { if (messageId) setMessages(m => m.filter(item => item.id !== messageId)); setError(e.message.includes('Failed to fetch') ? 'Can’t reach Twiggy Genie yet. Check that the local API is running, then try again.' : e.message); }
     finally { setBusy(false); }
   }
   return <main className="shell">

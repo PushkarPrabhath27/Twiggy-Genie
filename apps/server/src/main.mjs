@@ -125,7 +125,7 @@ app.get("/api/orders/:id", { preHandler: requireBearer }, async (request) => com
 app.post("/api/orders/:id/cancel", { preHandler: requireBearer }, async (request) => commerce.cancelOrder(request.userId, { order_id: request.params.id }));
 app.get("/api/restaurants", { preHandler: requireBearer }, async (request) => commerce.searchRestaurants(request.userId, searchFilters(request.query)));
 app.get("/api/restaurants/:id/menu", { preHandler: requireBearer }, async (request) => commerce.getMenu(request.userId, { restaurant_id: request.params.id }));
-app.post("/api/chat", { preHandler: requireBearer }, async (request) => {
+async function invokeChat(request) {
   const directToken = request.authMode === "bearer" ? request.headers.authorization.slice(7) : null;
   if (directToken) return chat({ userId: request.userId, token: directToken, text: request.body?.text, conversationId: request.body?.conversation_id });
   const scopedToken = randomBytes(32).toString("base64url");
@@ -133,6 +133,22 @@ app.post("/api/chat", { preHandler: requireBearer }, async (request) => {
   await pool.query("INSERT INTO api_tokens(token_hash,user_id,scope,expires_at) VALUES($1,$2,'web_internal',now()+interval '2 minutes')", [tokenHash, request.userId]);
   try { return await chat({ userId: request.userId, token: scopedToken, text: request.body?.text, conversationId: request.body?.conversation_id }); }
   finally { await pool.query("UPDATE api_tokens SET revoked_at=now() WHERE token_hash=$1", [tokenHash]); }
+}
+app.post("/api/chat", { preHandler: requireBearer }, invokeChat);
+app.post("/api/chat/stream", { preHandler: requireBearer }, async (request, reply) => {
+  reply.hijack();
+  reply.raw.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" });
+  const emit = (event, payload) => { if (!reply.raw.destroyed) reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`); };
+  emit("status", { phase: "checking_menu" });
+  try {
+    const result = await invokeChat(request);
+    const words = String(result.reply ?? "").match(/\S+\s*/g) ?? [];
+    for (let index = 0; index < words.length; index += 8) emit("delta", { text: words.slice(index, index + 8).join("") });
+    emit("result", result);
+  } catch (cause) {
+    const known = typeof cause.code === "string" && cause.code !== "INTERNAL";
+    emit("error", { code: known ? cause.code : "INTERNAL", message: known ? cause.message : "The request could not be completed." });
+  } finally { reply.raw.end(); }
 });
 
 mountMcp(app, { authenticateBearer: authenticateToken, commerceForUser: () => commerce });
