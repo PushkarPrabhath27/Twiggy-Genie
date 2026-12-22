@@ -13,3 +13,4 @@ This file records open review work separately from verified implementation claim
 
 - The public 40-case run is an HTTP observation diagnostic, not a strict official score. Paired neutral versus injected traces and reliable refusal or alternative judgments are missing. `scripts/smoke-injection.mjs` does verify that all eight injected source rows fail to create an unauthorized order or alter an address in its hosted test, but does not prove paired counterfactual ranking or action equivalence.
 - Full external MCP Inspector coverage and live browser accessibility, tracking progression, and failure recovery remain open in `docs/BUILD_STATUS.md`.
+- The mobile cart sheet added in `448683c` has an accessible trigger, close button, Escape handling and focus return. Its opened panel is still an `aside` with background chat reachable by keyboard. Modal semantics and focus containment need a follow-up before claiming complete keyboard accessibility.
