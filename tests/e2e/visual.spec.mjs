@@ -12,3 +12,22 @@ for (const width of [320, 390, 768, 1440]) {
     expect(widths.page).toBeLessThanOrEqual(widths.viewport);
   });
 }
+
+for (const width of [320, 390]) {
+  test(`mobile order summary opens and closes by keyboard at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/");
+    const trigger = page.getByRole("button", { name: /view order/i });
+    const summary = page.getByLabel("Order summary", { exact: true });
+    await expect(trigger).toBeVisible();
+    await expect(summary).toBeHidden();
+    await trigger.click();
+    await expect(summary).toBeVisible();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("button", { name: "Close order summary" }).last()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(summary).toBeHidden();
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toBeFocused();
+  });
+}

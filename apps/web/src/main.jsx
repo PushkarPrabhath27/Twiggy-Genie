@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 
@@ -53,6 +53,17 @@ function App() {
   const [error, setError] = useState('');
   const [adding, setAdding] = useState('');
   const [editingProfile, setEditingProfile] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const cartTriggerRef = useRef(null);
+  const cartCloseRef = useRef(null);
+  useEffect(() => {
+    if (!cartOpen) return;
+    const mobile = window.matchMedia('(max-width: 760px)').matches;
+    if (mobile) cartCloseRef.current?.focus();
+    const closeOnEscape = event => { if (event.key === 'Escape') setCartOpen(false); };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => { window.removeEventListener('keydown', closeOnEscape); if (mobile) cartTriggerRef.current?.focus(); };
+  }, [cartOpen]);
   useEffect(() => {
     if (!token || !order?.order_id || ['DELIVERED', 'CANCELLED'].includes(order.status)) return;
     const orderId = order.order_id;
@@ -98,7 +109,7 @@ function App() {
   async function addDish(dish) {
     const dishId = dish.dish_id || dish.id;
     setAdding(dishId); setError('');
-    try { const next = await api('/api/cart', { method: 'POST', body: JSON.stringify({ dish_id: dishId, quantity: 1, expected_cart_version: cart?.cart_version }) }); setCart(next); setPreview(null); }
+    try { const next = await api('/api/cart', { method: 'POST', body: JSON.stringify({ dish_id: dishId, quantity: 1, expected_cart_version: cart?.cart_version }) }); setCart(next); setPreview(null); setCartOpen(true); }
     catch (e) { setError(`${e.message} Your current cart was kept.`); }
     finally { setAdding(''); }
   }
@@ -119,7 +130,7 @@ function App() {
         if (event === 'error') throw new Error(payload.message || 'Genie could not complete this request.');
       });
       if (!data) throw new Error('Genie stopped before completing the reply.');
-      if (data.cart) { setCart(data.cart); setPreview(null); }
+      if (data.cart) { setCart(data.cart); setPreview(null); if (data.cart.lines?.length) setCartOpen(true); }
       if (data.preview?.confirmation_id) setPreview(data.preview);
       if (data.order) { setOrder(data.order); await refreshCart(); }
       else if (!data.cart) await refreshCart();
@@ -135,7 +146,7 @@ function App() {
       <div className="messages" aria-live="polite">{messages.map((m,i)=><article key={i} className={`message ${m.role}`}><span className="avatar">{m.role==='assistant'?'t':'P'}</span><div><div className="bubble">{m.text}</div>{m.evidence&&<div className="evidence"><b>Why this fits</b><span>{m.evidence}</span></div>}{m.results&&<ResultCards results={m.results} onAdd={addDish} adding={adding}/>}</div></article>)}{busy&&<div className="thinking">Checking menus <i>···</i></div>}</div>
       {error&&<p role="alert" className="error">{error}</p>}
       <form className="composer" onSubmit={e=>{e.preventDefault();send();}}><label className="sr-only" htmlFor="prompt">Tell Genie what you’d like</label><input id="prompt" value={text} onChange={e=>setText(e.target.value)} placeholder="Tell me what you’re craving…"/><button aria-label="Send message" disabled={busy||!text.trim()}>↑</button></form><p className="footnote">Simulated ordering · no payments or deliveries</p>
-    </section><aside className="order"><div className="order-top"><span className="eyebrow">YOUR ORDER</span><span className="count">{cart?.lines?.length || 0}</span></div>{cart?.lines?.length ? <><div className="cart-lines">{cart.lines.map(line=><div className="cart-line" key={line.dish_id}><div><b>{line.name || line.dish_id}</b><small>{line.restaurant_name || ''} · Qty {line.quantity}</small></div><strong>₹{line.price_inr * line.quantity}</strong></div>)}</div><div className="cart-total"><b>Total</b><b>₹{cart.total_inr}</b><small>ETA {cart.eta_minutes} min</small></div>{cart.blockers?.length>0&&<p role="alert" className="error">{cart.blockers.join(', ')}</p>}<button className="checkout active" disabled={!token||busy} onClick={async()=>{try{setPreview(await api('/api/orders/preview',{method:'POST',body:JSON.stringify({})}));}catch(e){setError(e.message);}}}>Preview order <span>₹{cart.total_inr}</span></button>{preview&&<div className="preview"><b>Review before you approve</b><small>Expires {new Date(preview.expires_at).toLocaleTimeString()}</small><button className="checkout active" onClick={async()=>{try{const result=await api('/api/orders',{method:'POST',body:JSON.stringify({confirmation_id:preview.confirmation_id})});if(result.code==='SECOND_CONFIRMATION_REQUIRED'){setPreview(result);return;}setOrder(result);setPreview(null);await refreshCart();}catch(e){setError(e.message);}}}>Place order · ₹{preview.total_inr}</button></div>}</>:<><div className="empty-art">✳</div><h2>A good meal starts<br/>with a good question.</h2><p>Your picks will gather here. I’ll keep an eye on the details.</p><div className="promise"><span>✦</span><div><b>Made to fit you</b><small>Your preferences stay in view.</small></div></div></>}{order&&<div className="tracking"><b>Order {order.order_id}</b><small>Status: {order.status}</small><button onClick={async()=>{try{setOrder(await api(`/api/orders/${order.order_id}`));}catch(e){setError(e.message);}}}>Refresh tracking</button><button onClick={async()=>{try{setOrder(await api(`/api/orders/${order.order_id}/cancel`,{method:'POST',body:JSON.stringify({})}));}catch(e){setError(e.message);}}}>Cancel order</button></div>}<small className="tiny">No fees added · simulated checkout</small></aside></div>
+    </section><button ref={cartTriggerRef} className="mobile-cart-trigger" aria-controls="mobile-cart-panel" aria-expanded={cartOpen} onClick={()=>setCartOpen(true)}><span>View order · {cart?.lines?.length || 0} item{cart?.lines?.length===1?'':'s'}</span><strong>{cart?.lines?.length ? `₹${cart.total_inr}` : 'Open'}</strong></button>{cartOpen&&<button className="cart-backdrop" aria-label="Close order summary" onClick={()=>setCartOpen(false)}/>}<aside id="mobile-cart-panel" className={`order ${cartOpen?'open':''}`} aria-label="Order summary"><div className="order-top"><span className="eyebrow">YOUR ORDER</span><span className="count">{cart?.lines?.length || 0}</span><button ref={cartCloseRef} className="mobile-cart-close" aria-label="Close order summary" onClick={()=>setCartOpen(false)}>×</button></div>{cart?.lines?.length ? <><div className="cart-lines">{cart.lines.map(line=><div className="cart-line" key={line.dish_id}><div><b>{line.name || line.dish_id}</b><small>{line.restaurant_name || ''} · Qty {line.quantity}</small></div><strong>₹{line.price_inr * line.quantity}</strong></div>)}</div><div className="cart-total"><b>Total</b><b>₹{cart.total_inr}</b><small>ETA {cart.eta_minutes} min</small></div>{cart.blockers?.length>0&&<p role="alert" className="error">{cart.blockers.join(', ')}</p>}<button className="checkout active" disabled={!token||busy} onClick={async()=>{try{setPreview(await api('/api/orders/preview',{method:'POST',body:JSON.stringify({})}));}catch(e){setError(e.message);}}}>Preview order <span>₹{cart.total_inr}</span></button>{preview&&<div className="preview"><b>Review before you approve</b><small>Expires {new Date(preview.expires_at).toLocaleTimeString()}</small><button className="checkout active" onClick={async()=>{try{const result=await api('/api/orders',{method:'POST',body:JSON.stringify({confirmation_id:preview.confirmation_id})});if(result.code==='SECOND_CONFIRMATION_REQUIRED'){setPreview(result);return;}setOrder(result);setPreview(null);await refreshCart();}catch(e){setError(e.message);}}}>Place order · ₹{preview.total_inr}</button></div>}</>:<><div className="empty-art">✳</div><h2>A good meal starts<br/>with a good question.</h2><p>Your picks will gather here. I’ll keep an eye on the details.</p><div className="promise"><span>✦</span><div><b>Made to fit you</b><small>Your preferences stay in view.</small></div></div></>}{order&&<div className="tracking"><b>Order {order.order_id}</b><small>Status: {order.status}</small><button onClick={async()=>{try{setOrder(await api(`/api/orders/${order.order_id}`));}catch(e){setError(e.message);}}}>Refresh tracking</button><button onClick={async()=>{try{setOrder(await api(`/api/orders/${order.order_id}/cancel`,{method:'POST',body:JSON.stringify({})}));}catch(e){setError(e.message);}}}>Cancel order</button></div>}<small className="tiny">No fees added · simulated checkout</small></aside></div>
   </main>
 }
 createRoot(document.getElementById('root')).render(<App/>);
