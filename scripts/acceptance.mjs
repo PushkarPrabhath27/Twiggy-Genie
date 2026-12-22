@@ -34,6 +34,12 @@ function externalGate(name, condition, detail) {
   checks.push({ name, status: condition ? "pass" : "blocked", detail: condition ? undefined : detail });
 }
 
+function loadReport(path) {
+  if (typeof path !== "string" || !existsSync(path)) return null;
+  try { return JSON.parse(readFileSync(path, "utf8")); }
+  catch { return null; }
+}
+
 run("catalogue_audit", "python", ["scripts/audit_data.py"]);
 run("workspace_check", "pnpm", ["check"]);
 run("unit_tests", "pnpm", ["test"]);
@@ -59,16 +65,25 @@ if (mode === "release") {
       && typeof model.report_path === "string" && existsSync(model.report_path),
     "Require measured live model calls and a comparison report.");
   const mcp = evidence?.external_mcp;
+  const mcpReport = loadReport(mcp?.report_path);
   externalGate("external_mcp_client",
-    mcp?.status === "pass" && typeof mcp.report_path === "string" && existsSync(mcp.report_path),
+    mcp?.status === "pass" && mcpReport?.status === "pass"
+      && mcpReport.tools === 8 && mcpReport.isolated_identities >= 2
+      && mcpReport.checks?.includes("foreign_order_denial"),
     "Require an external MCP client run with an evidence artifact.");
   const deployment = evidence?.deployment;
+  const deploymentReport = loadReport(deployment?.report_path);
+  const checkedAt = Date.parse(deploymentReport?.checked_at_utc);
   externalGate("live_deployment",
     deployment?.status === "pass" && typeof deployment.web_url === "string"
       && /^https:\/\/[^/]+/.test(deployment.web_url)
       && typeof deployment.mcp_url === "string"
       && /^https:\/\/[^/]+\/mcp\/?$/.test(deployment.mcp_url)
-      && typeof deployment.report_path === "string" && existsSync(deployment.report_path),
+      && deploymentReport?.status === "pass"
+      && deploymentReport.origin === new URL(deployment.web_url).origin
+      && Number.isFinite(checkedAt) && Date.now() - checkedAt < 24 * 60 * 60 * 1000
+      && deploymentReport.checks?.includes("readiness")
+      && deploymentReport.checks?.includes("web"),
     "Require verified HTTPS web and MCP URLs with an external smoke report.");
 }
 

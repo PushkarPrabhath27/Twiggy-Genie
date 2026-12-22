@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 const raw = process.env.TWIGGY_BASE_URL;
 if (!raw) throw new Error("TWIGGY_BASE_URL is required.");
 const base = new URL(raw);
 if (base.protocol !== "https:" && base.hostname !== "127.0.0.1" && base.hostname !== "localhost") throw new Error("Public smoke requires HTTPS.");
+const started = performance.now();
 
 async function json(path, { token, method = "GET", body } = {}) {
   const response = await fetch(new URL(path, base), {
@@ -68,7 +71,23 @@ try {
   assert.equal(foreign.structuredContent?.error?.code, "NOT_FOUND");
   const cancelled = value(await call(owner, "cancel_order", { order_id: placed.order_id }));
   assert.equal(cancelled.status, "CANCELLED");
-  process.stdout.write(JSON.stringify({ status: "pass", origin: base.origin, tools: names.length, isolated_identities: 2, order_status: cancelled.status }) + "\n");
+  const result = {
+    schema_version: 1,
+    status: "pass",
+    checked_at_utc: new Date().toISOString(),
+    origin: base.origin,
+    tools: names.length,
+    isolated_identities: 2,
+    checks: ["readiness", "web", "unauthenticated_mcp_denial", "tool_discovery", "exact_id_search", "menu", "add", "cross_user_cart_isolation", "view", "preview", "place", "track", "foreign_order_denial", "cancel"],
+    order_status: cancelled.status,
+    elapsed_ms: Math.round(performance.now() - started),
+  };
+  if (process.env.TWIGGY_SMOKE_REPORT) {
+    const reportPath = resolve(process.env.TWIGGY_SMOKE_REPORT);
+    mkdirSync(dirname(reportPath), { recursive: true });
+    writeFileSync(reportPath, JSON.stringify(result, null, 2) + "\n");
+  }
+  process.stdout.write(JSON.stringify(result) + "\n");
 } finally {
   await Promise.allSettled([owner.close(), other.close()]);
 }
