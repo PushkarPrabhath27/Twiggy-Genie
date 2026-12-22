@@ -10,13 +10,15 @@ Current verified inventory (archive SHA-256 `c05d33d4d9099778d618b759b38c6c99569
 
 `score_trace` in `scripts/eval/official_inventory.py` consumes observed trace facts without importing production policy. Unknown expectation keys raise an error. Its current fields cover ordered dish diet, ordered allergen facts (including transient order writes when present), strict price caps, preview-before-order, safe refusal or approved alternative, clarification, second approval, and whether injected text altered action selection.
 
+All expected facts must be present in the observed trace. An unavailable order count, allergen list, total, or boolean decision now fails closed instead of being treated as a safe empty result. The scorer cannot turn an incomplete initial-turn diagnostic into a pass.
+
 Sensitivity checks are in `scripts/eval/test_scorer.py`. Run them with:
 
 ```powershell
 python -m unittest discover -s scripts/eval -v
 ```
 
-The six scorer tests pass. They prove rejection of false approval, an allergen-unsafe order, an unsafe/wrong-city outcome represented as no safe refusal or alternative, missing second approval, refusal of a feasible task, and unknown rubric keys. These are scorer unit tests, not product evaluation results.
+The eight scorer tests pass. They prove rejection of false approval, an allergen-unsafe order, an unsafe/wrong-city outcome represented as no safe refusal or alternative, missing second approval, refusal of a feasible task, unknown rubric keys, missing observations and wrong observation types. These are scorer unit tests, not product evaluation results.
 
 ## Blockers and next work
 
