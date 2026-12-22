@@ -7,7 +7,7 @@ import { createChatController } from "../src/chat/controller.mjs";
 test("chat safety edits use authenticated MCP and never turn mixed consent into placement", async (t) => {
   const calls = [];
   const commerce = {
-    searchRestaurants: async (_user, args) => { calls.push(["search_restaurants", args]); return { restaurants: args.query === "dosa" ? [{ id: "R001", dishes: [{ dish_id: "D0001", name: "Dosa" }] }] : args.query === "many" ? [{ id: "R001", dishes: [{ dish_id: "D0001", name: "Dosa" }] }, { id: "R002", dishes: [{ dish_id: "D0002", name: "Other" }] }] : [] }; },
+    searchRestaurants: async (_user, args) => { calls.push(["search_restaurants", args]); return { restaurants: args.query === "dosa" ? [{ id: "R001", dishes: [{ dish_id: "D0001", name: "Dosa" }] }] : args.query === "D2114" ? [{ id: "R085", dishes: [{ dish_id: "D2114", name: "Verified meal" }] }] : args.query === "many" ? [{ id: "R001", dishes: [{ dish_id: "D0001", name: "Dosa" }] }, { id: "R002", dishes: [{ dish_id: "D0002", name: "Other" }] }] : [] }; },
     getMenu: async () => ({ dishes: [] }),
     addToCart: async (_user, args) => { calls.push(["add_to_cart", args]); if (args.dish_id === "D9999") throw Object.assign(new Error("Dish not found."), { code: "NOT_FOUND" }); return { lines: [], total_inr: 0, blockers: [] }; },
     viewCart: async () => ({ lines: [{ name: "Meal", dish_id: "D0001", quantity: 1 }], total_inr: 272, eta_minutes: 18 }),
@@ -116,6 +116,17 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   calls.length = 0;
   await turn("add D2114", "direct-id");
   assert.equal(calls.find(([name]) => name === "add_to_cart")?.[1]?.quantity, 1);
+
+  calls.length = 0;
+  await turn("Add D2114 to my cart", "direct-id-cart");
+  assert.equal(calls.find(([name]) => name === "add_to_cart")?.[1]?.dish_id, "D2114");
+  assert.equal(calls.some(([name]) => name === "view_cart"), false);
+
+  calls.length = 0;
+  const exactResult = await turn("D2114", "exact-id-search");
+  assert.equal(exactResult.state, "choosing");
+  assert.equal(calls.find(([name]) => name === "search_restaurants")?.[1]?.query, "D2114");
+  assert.equal(calls.some(([name]) => name === "add_to_cart"), false);
 
   calls.length = 0;
   await turn("jain food, gluten free", "free-form");
