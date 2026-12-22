@@ -20,4 +20,6 @@
 | Profile edit and high-value checkout, `bf220c9` | Hosted smoke passed: profile update invalidated preview; ten D0417 totalled ₹2,860, stage one replay denied and distinct stage two placed one order | VERIFIED hosted for stated scope; [run](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50881680480) |
 | Account auth and cookie CSRF | Signup/login/logout, cookie rotation, CSRF denial and logout passed hosted run `50882513034` | VERIFIED hosted for stated scope |
 | Baseline chat safety | 1 HTTP-backed MCP chat test passed mixed consent, allergy exclusion, strict cap, missing item, quantity words and vegan clarification | VERIFIED locally for stated scope |
-| Workspace test command | `pnpm test` initially failed because data audit resolved the archive from package cwd; path corrected; full rerun pending | FIXED, pending rerun |
+| Workspace test command | `pnpm test` passed after data audit path correction; server 5/5 and policy 5/5 | VERIFIED locally |
+| Constraint and diet hosted smoke, `80e4e78` | PostgreSQL run passed preview invalidation on constraint edit and rejected profile diet relaxation | VERIFIED hosted; [run](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50972540626) |
+| Browser purchase journey | Added Playwright path from profile creation through chat add, preview, approval and tracking; local run skipped purchase without PostgreSQL, onboarding 4/4 passed | PENDING hosted browser run |

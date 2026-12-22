@@ -62,3 +62,14 @@ jobs:
       - run: pnpm test:mcp
       - run: python -m unittest discover -s scripts/eval -v
       - run: pnpm build
+      - name: Browser purchase journey
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          node apps/server/src/main.mjs > /tmp/twiggy-browser-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:3000/health/ready > /dev/null; then break; fi
+            sleep 0.25
+          done
+          pnpm test:e2e

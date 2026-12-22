@@ -58,6 +58,11 @@ function showPreview(preview) {
   return `Review this exact order: ${lines || "cart contents"}. Total ₹${preview.total_inr}; ETA ${preview.eta_minutes} minutes. Reply “place order” to approve.`;
 }
 
+function publicPreview(preview) {
+  const { confirmation_id, ...safe } = preview;
+  return safe;
+}
+
 /**
  * Stateless HTTP adapter. Persist conversationState by (userId, conversationId)
  * in the caller; never persist raw capabilities client-side. The adapter itself
@@ -131,7 +136,8 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       }
       const dishId = turn.match(idPattern)?.[0]?.toUpperCase();
       if (dishId && /\b(add|order|choose|select)\b/i.test(turn)) {
-        const quantity = Number(turn.match(/\b(\d+)\s*(?:x|of|please)?\b/i)?.[1] ?? 1);
+        const quantityText = turn.replace(idPattern, "");
+        const quantity = Number(/\b(\d+)\s*(?:x|of|please)?\b/i.exec(quantityText)?.[1] ?? 1);
         const result = await call("add_to_cart", { dish_id: dishId, quantity: Math.min(quantity, 100) });
         return { reply: result.message ?? `Added ${dishId} to your cart.`, state: "editing", cart: result };
       }
@@ -139,7 +145,7 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         const preview = await call("preview_order");
         if (!preview.confirmation_id) return { reply: preview.message ?? "I can’t preview this cart yet. Please review the blockers.", state: "editing", cart: preview };
         pending.set(key, { confirmation_id: preview.confirmation_id, stage: preview.stage ?? 1 });
-        return { reply: `Please review: ${summarizeCart(preview)} Reply “place order” to approve this exact preview.`, state: "awaiting_approval", preview };
+        return { reply: `Please review: ${summarizeCart(preview)} Reply “place order” to approve this exact preview.`, state: "awaiting_approval", preview: publicPreview(preview) };
       }
       const match = strictCap;
       const eta = timeCap;
@@ -156,7 +162,7 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         const cart = await call("add_to_cart", { dish_id: chosen.dish_id, quantity });
         const preview = await call("preview_order");
         pending.set(key, { confirmation_id: preview.confirmation_id, stage: 1 });
-        return { reply: showPreview(preview), state: "awaiting_approval", cart, preview, results };
+        return { reply: showPreview(preview), state: "awaiting_approval", cart, preview: publicPreview(preview), results };
       }
       return { reply: `I found ${candidates.length} matching options. Here are the verified results; choose a dish ID to add it, or tell me what you want changed.`, state: "choosing", results };
     } finally {

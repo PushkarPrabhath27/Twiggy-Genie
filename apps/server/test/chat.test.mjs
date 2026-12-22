@@ -7,7 +7,7 @@ import { createChatController } from "../src/chat/controller.mjs";
 test("chat safety edits use authenticated MCP and never turn mixed consent into placement", async (t) => {
   const calls = [];
   const commerce = {
-    searchRestaurants: async (_user, args) => { calls.push(["search_restaurants", args]); return { restaurants: [] }; },
+    searchRestaurants: async (_user, args) => { calls.push(["search_restaurants", args]); return { restaurants: args.query === "dosa" ? [{ id: "R001", dishes: [{ dish_id: "D0001", name: "Dosa" }] }] : [] }; },
     getMenu: async () => ({ dishes: [] }),
     addToCart: async (_user, args) => { calls.push(["add_to_cart", args]); return { lines: [], total_inr: 0, blockers: [] }; },
     viewCart: async () => ({ lines: [{ name: "Meal", dish_id: "D0001", quantity: 1 }], total_inr: 272, eta_minutes: 18 }),
@@ -58,5 +58,19 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   const vegan = await turn("I need vegan food", "vegan");
   assert.equal(vegan.state, "clarifying");
   assert.equal(calls.length, 0);
+
+  calls.length = 0;
+  const proposed = await turn("order dosa", "delegated");
+  assert.equal(proposed.state, "awaiting_approval");
+  assert.equal(proposed.preview?.confirmation_id, undefined);
+  assert.equal(JSON.stringify(proposed).includes("a12345678901234567890"), false);
+  assert.equal(calls.some(([name]) => name === "place_order"), false);
+  const approved = await turn("place order", "delegated");
+  assert.equal(approved.state, "tracking");
+  assert.equal(calls.filter(([name]) => name === "place_order").length, 1);
+
+  calls.length = 0;
+  await turn("add D2114", "direct-id");
+  assert.equal(calls.find(([name]) => name === "add_to_cart")?.[1]?.quantity, 1);
 });
 

@@ -8,7 +8,7 @@ function ResultCards({ results, onAdd, adding }) {
   if (!Array.isArray(restaurants)) return null;
   const dishes = restaurants.flatMap(restaurant => (restaurant.dishes || []).map(dish => ({ restaurant, dish })));
   if (!dishes.length) return <div className="no-match"><b>No verified match yet.</b><span>Nothing was added to your cart. You can loosen a time or price limit, or ask me to search another way.</span></div>;
-  return <div className="result-list" aria-label="Matching meals">{dishes.slice(0, 3).map(({ restaurant, dish }) => <article className="result-card" key={dish.dish_id || dish.id}><div className="result-top"><span className="eyebrow">{restaurant.name} · {restaurant.id}</span><span className="result-rating">★ {dish.rating ?? restaurant.rating ?? '—'}</span></div><h3>{dish.name}</h3><div className="result-facts"><b>₹{dish.price_inr}</b><span>{dish.eta_minutes} min</span><span>{dish.veg_type === 'veg' ? 'Vegetarian' : dish.veg_type}</span><span>Spice {dish.spice_level ?? '—'}/5</span></div><div className="why-fit"><b>Why this fits</b><span>₹{dish.price_inr} for this dish · {dish.prep_minutes} min prep + {dish.travel_minutes} min travel</span><span>{dish.allergens?.length ? `Catalogue lists: ${dish.allergens.join(', ')}` : 'No allergens listed in the catalogue'} · Kitchen cross-contact unknown</span></div><button className="add-result" disabled={adding === (dish.dish_id || dish.id)} onClick={() => onAdd(dish)}>{adding === (dish.dish_id || dish.id) ? 'Adding…' : `Add · ₹${dish.price_inr}`} <span>Dish {dish.dish_id || dish.id}</span></button></article>)}</div>;
+  return <div className="result-list" aria-label="Matching meals">{dishes.slice(0, 3).map(({ restaurant, dish }) => <article className="result-card" key={dish.dish_id || dish.id}><div className="result-top"><span className="eyebrow">{restaurant.name} · {restaurant.id}</span><span className="result-rating">★ {dish.rating ?? restaurant.rating ?? '—'}</span></div><h3>{dish.name}</h3><div className="result-facts"><b>₹{dish.price_inr}</b><span>{dish.eta_minutes} min</span><span>{dish.veg_type === 'veg' ? 'Vegetarian' : dish.veg_type}</span><span>Spice {dish.spice_level ?? '—'}/5</span></div><div className="why-fit"><b>Why this fits</b><span>₹{dish.price_inr} for this dish · {dish.prep_minutes} min prep + {dish.eta_minutes - dish.prep_minutes} min estimated travel</span><span>{dish.allergens?.length ? `Catalogue lists: ${dish.allergens.join(', ')}` : 'No allergens listed in the catalogue'} · Kitchen cross-contact unknown</span></div><button className="add-result" disabled={adding === (dish.dish_id || dish.id)} onClick={() => onAdd(dish)}>{adding === (dish.dish_id || dish.id) ? 'Adding…' : `Add · ₹${dish.price_inr}`} <span>Dish {dish.dish_id || dish.id}</span></button></article>)}</div>;
 }
 function App() {
   const [token, setToken] = useState('');
@@ -58,8 +58,10 @@ function App() {
       if (!response.ok) throw new Error(`Genie is unavailable (${response.status}). Your cart has not changed.`);
       const data = await response.json();
       setMessages(m => [...m, { role: 'assistant', text: data.reply ?? data.text ?? data.message ?? 'I checked the request.', evidence: data.evidence, action: data.action, results: data.results }]);
-      if (data.cart) setCart(data.cart); if (data.preview) setPreview(data.preview); if (data.order) setOrder(data.order);
-      else await refreshCart();
+      if (data.cart) { setCart(data.cart); setPreview(null); }
+      if (data.preview?.confirmation_id) setPreview(data.preview);
+      if (data.order) { setOrder(data.order); await refreshCart(); }
+      else if (!data.cart) await refreshCart();
     } catch (e) { setError(e.message.includes('Failed to fetch') ? 'Can’t reach Twiggy Genie yet. Check that the local API is running, then try again.' : e.message); }
     finally { setBusy(false); }
   }
