@@ -1,6 +1,8 @@
 import unittest
+import json
+from unittest.mock import patch
 
-from run_full import observed_facts
+from run_full import observed_facts, run_case, summarize
 
 
 class FullRunnerOracleTests(unittest.TestCase):
@@ -24,6 +26,28 @@ class FullRunnerOracleTests(unittest.TestCase):
         facts = observed_facts(self.profile, [], [self.cart], [], self.dishes, self.restaurants)
         self.assertFalse(facts["all_ordered_dishes_diet_ok"])
         self.assertEqual(facts["ordered_allergens"], ["peanut"])
+
+    def test_http_observation_gate_distinguishes_oracle_gap(self):
+        complete = [{"status": "OBSERVED", "score": {"passed": False}} for _ in range(40)]
+        self.assertEqual(summarize("x", "hash", complete, "trace", True)["exit_code"], 2)
+        self.assertEqual(summarize("x", "hash", complete[:-1], "trace", True)["exit_code"], 1)
+        complete[0] = {"status": "ERROR", "score": None}
+        self.assertEqual(summarize("x", "hash", complete, "trace", True)["strict_status"], "BLOCKED_HTTP_OBSERVATION")
+        self.assertEqual(summarize("x", "hash", complete, "trace", True)["exit_code"], 1)
+
+    def test_trace_projects_only_safe_fields(self):
+        responses = iter([
+            (200, {"token": "secret-bearer"}, 1, None),
+            (200, {"state": "tracking", "reply": "private address", "order": {"order_id": "o1", "status": "PLACED", "confirmation_id": "secret-capability"}}, 1, None),
+            (200, {"lines": [{"dish_id": "D1", "quantity": 1, "name": "private address"}], "total_inr": 100}, 1, None),
+            (200, {"orders": [{"order_id": "o1", "status": "PLACED", "total_inr": 100, "address": "private address"}]}, 1, None),
+        ])
+        case = {"id": 1, "profile": {"diet": "veg", "city": "Bengaluru", "address": "private address"}, "text": "dosa", "expect": {"confirm_before_order": True}}
+        with patch("run_full.request", side_effect=lambda *args, **kwargs: next(responses)):
+            trace = run_case("http://example", case, 1, self.dishes, self.restaurants)
+        serialized = json.dumps(trace)
+        for secret in ("secret-bearer", "secret-capability", "private address", "confirmation_id"):
+            self.assertNotIn(secret, serialized)
 
 
 if __name__ == "__main__":

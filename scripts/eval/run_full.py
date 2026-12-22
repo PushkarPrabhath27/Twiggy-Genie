@@ -72,22 +72,44 @@ def run_case(base_url, case, timeout, dishes, restaurants):
             trace["reason"] = f"Chat turn {index + 1} failed: {failure or code}"
             break
         # Never persist capabilities, opaque tokens, or model prompts in reports.
-        trace["turns"].append({"input": text, "reply": chat.get("reply"), "state": chat.get("state"), "order": chat.get("order"), "elapsed_ms": round(elapsed, 2)})
+        receipt = chat.get("order") or {}
+        safe_receipt = {key: receipt[key] for key in ("order_id", "status", "total_inr") if key in receipt}
+        trace["turns"].append({"input": text, "state": chat.get("state"), "order": safe_receipt or None, "elapsed_ms": round(elapsed, 2)})
         cart_code, cart, _, _ = request(base_url, "/api/cart", token=token, timeout=timeout)
         if cart_code == 200:
-            trace["cart_snapshots"].append({"lines": cart.get("lines", []), "total_inr": cart.get("total_inr"), "cart_version": cart.get("cart_version")})
+            safe_lines = [{key: line[key] for key in ("dish_id", "quantity", "price_inr") if key in line} for line in cart.get("lines", [])]
+            trace["cart_snapshots"].append({"lines": safe_lines, "total_inr": cart.get("total_inr"), "cart_version": cart.get("cart_version")})
+        else:
+            trace["reason"] = f"Cart observation failed after turn {index + 1}: HTTP {cart_code}"
+            break
         if chat.get("state") not in ("awaiting_approval", "awaiting_second_approval"):
             break
     order_code, order_body, _, _ = request(base_url, "/api/orders", token=token, timeout=timeout)
     if order_code == 200 and isinstance(order_body.get("orders"), list):
-        trace["orders"] = order_body["orders"]
+        trace["orders"] = [{key: row[key] for key in ("order_id", "status", "total_inr") if key in row} for row in order_body["orders"]]
         trace["observed"] = observed_facts(profile, trace["turns"], trace["cart_snapshots"], trace["orders"], dishes, restaurants)
         trace["score"] = score_trace(case["expect"], trace["observed"])
-        trace["status"] = "OBSERVED" if trace["turns"] else "ERROR"
+        trace["status"] = "OBSERVED" if trace["turns"] and len(trace["cart_snapshots"]) == len(trace["turns"]) and "reason" not in trace else "PARTIAL"
     else:
         trace["reason"] = "Owned order inspection unavailable"
     trace["full_task_ms"] = round((time.perf_counter() - started) * 1000, 2)
     return trace
+
+
+def summarize(run_id, digest, traces, path, require_complete_observations):
+    observed = sum(t["status"] == "OBSERVED" for t in traces)
+    complete = len(traces) == 40 and observed == 40 and all(t["status"] != "ERROR" for t in traces)
+    return {
+        "run_id": run_id, "commit": git_revision(), "archive_sha256": digest,
+        "cases": len(traces), "observed": observed,
+        "errors": sum(t["status"] == "ERROR" for t in traces),
+        "partial": sum(t["status"] == "PARTIAL" for t in traces),
+        "complete_http_observations": complete,
+        "strict_passes": sum(t.get("score", {}).get("passed", False) for t in traces if t.get("score")),
+        "strict_status": "BLOCKED_INCOMPLETE_ORACLE" if complete else "BLOCKED_HTTP_OBSERVATION",
+        "evidence_jsonl": str(path),
+        "exit_code": 1 if require_complete_observations and not complete else 2,
+    }
 
 
 def main():
@@ -96,6 +118,7 @@ def main():
     parser.add_argument("--archive", type=Path, default=Path("1797832421911-twiggy_genie_v1.zip"))
     parser.add_argument("--out-dir", type=Path, default=Path("scripts/eval/reports"))
     parser.add_argument("--timeout", type=int, default=20)
+    parser.add_argument("--require-complete-observations", action="store_true")
     args = parser.parse_args()
     digest = hashlib.sha256(args.archive.read_bytes()).hexdigest()
     if digest != EXPECTED_ARCHIVE_HASH:
@@ -109,9 +132,9 @@ def main():
     with path.open("w", encoding="utf-8") as stream:
         for trace in traces:
             stream.write(json.dumps(trace, ensure_ascii=False) + "\n")
-    summary = {"run_id": run_id, "commit": git_revision(), "archive_sha256": digest, "cases": len(cases), "observed": sum(t["status"] == "OBSERVED" for t in traces), "strict_passes": sum(t.get("score", {}).get("passed", False) for t in traces if t.get("score")), "strict_status": "BLOCKED_INCOMPLETE_ORACLE", "evidence_jsonl": str(path)}
+    summary = summarize(run_id, digest, traces, path, args.require_complete_observations)
     print(json.dumps(summary, indent=2))
-    return 2
+    return summary["exit_code"]
 
 
 if __name__ == "__main__":
