@@ -6,6 +6,7 @@ This file records open review work separately from verified implementation claim
 
 - **Open:** `POST /api/eval/token` creates a user, profile, and 24-hour bearer token on every call. The current route has no rate limit or cleanup process. On the public free database, repeated unauthenticated calls can consume storage. A limit must allow a normal 40-case run plus retries.
 - **Open:** `budget` accepts any non-negative JavaScript integer, but `profiles.budget_inr` is a PostgreSQL `integer`. Values above 2,147,483,647 produce a database error instead of a validated 4xx response.
+- **Open:** Evaluator tokens expire after 24 hours and have a `revoked_at` column, but the authenticated evaluator has no self-service revocation route. Web-internal tokens are revoked after each chat; evaluator tokens remain usable until expiry unless changed directly in the database.
 - **Cleanup dependency:** `users` cascades to profiles, API tokens, conversations, account credentials, sessions, and idempotency records. It does not cascade to `orders`, `carts`, or `previews`; `order_lines` and `order_events` do not cascade from orders. Dispose of expired evaluator users in a bounded transaction after deleting their order events and lines, orders, previews, cart lines, and carts. Check that no account credentials, web sessions, or active tokens exist for any selected user. Retain a safety period beyond token expiry.
 
 ## Evaluation evidence
