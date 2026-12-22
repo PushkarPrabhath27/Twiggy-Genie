@@ -1,8 +1,22 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 if (!process.env.DATABASE_URL) {
   process.stderr.write("DATABASE_URL is required for production.\n");
   process.exit(1);
+}
+
+// Free Render web services have no pre-deploy command. Bootstrap the database
+// before accepting traffic; both scripts are repeatable after cold starts.
+for (const script of ["scripts/db-migrate.mjs", "scripts/db-seed.mjs"]) {
+  const result = spawnSync(process.execPath, [script], {
+    stdio: "inherit",
+    env: process.env,
+    timeout: 180_000,
+  });
+  if (result.error || result.status !== 0) {
+    process.stderr.write(`Production bootstrap failed in ${script}: ${result.error?.message ?? result.status}\n`);
+    process.exit(1);
+  }
 }
 
 const processes = [

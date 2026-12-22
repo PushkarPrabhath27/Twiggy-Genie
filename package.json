@@ -19,6 +19,7 @@
     "test:mcp": "pnpm --filter @twiggy/server test:mcp",
     "test:e2e": "playwright test",
     "eval:official": "python scripts/eval/run_official.py",
+    "eval:full": "python scripts/eval/run_full.py --require-complete-observations",
     "accept:offline": "node scripts/acceptance.mjs",
     "accept:release": "node scripts/acceptance.mjs --release"
   },

@@ -10,11 +10,15 @@
 
 ## MCP boundary
 
-**Problem:** browser and third-party assistants must share commerce rules. **Choice:** Genie uses the official MCP client against a fixed configured `/mcp` URL, bearer per request; tools delegate to commerce. **Evidence:** SDK imports and declared adapter peer ranges verified; one real HTTP test passes bearer denial, all eight names, and a structured search call. **Revisit when:** Inspector and all tool behaviors are verified.
+**Problem:** browser and third-party assistants must share commerce rules. **Choice:** Genie uses the official MCP client against a fixed configured `/mcp` URL, bearer per request; tools delegate to commerce. **Evidence:** SDK HTTP tests cover bearer denial and tool contracts; hosted `cc0ab0b` ran pinned Inspector 2.20.0 for eight-tool discovery, exact-ID search and a second bearer cart. **Revisit when:** the full eight-call adversarial Inspector challenge is verified.
 
 ## Approval state
 
-**Problem:** approval must refer to an exact preview and later user event. **Choice:** controller holds a pending confirmation keyed by user and conversation, strips the capability from chat responses, and only invokes placement on a later explicit affirmative. **Evidence:** HTTP-backed chat safety test passes mixed edit and allergy invalidation; hosted commerce smoke verifies replay denial and one order under 20 concurrent attempts. **Known trade-off:** current map is volatile and unsuitable for restart/multi-instance. **Revisit before release:** persist owner-scoped state and add turn replay fences.
+**Problem:** approval must refer to an exact preview and later user event. **Choice:** PostgreSQL serializes owner-scoped conversation turns and fences replays. The controller holds the actual confirmation capability only in process memory, strips it from chat responses, and invokes placement only on a later explicit affirmative. **Evidence:** hosted `1965362` passed replay, second-instance expiry and zero-order restart checks; earlier smoke passed one order under 20 concurrent redemption attempts. **Known trade-off:** cross-instance approval continuation asks for a fresh preview. **Revisit before release:** measure availability with multiple app instances and decide whether an encrypted durable capability store is warranted.
+
+## Groq model choice
+
+**Problem:** flexible food language needs a tool-capable provider without giving the model authority to place an order. **Choice:** the optional Groq adapter can propose only a bounded catalogue search; the controller validates it and makes the MCP call. The configured default is `openai/gpt-oss-20b`; the account's model-list endpoint returned that ID, and one live tool-call extraction succeeded in 723 ms. **Evidence:** the earlier `llama-3.3-70b-versatile` default returned `model_not_found` for this key; a targeted live call to `openai/gpt-oss-20b` returned a food phrase, and adapter unit tests pass. **Trade-off:** this is a narrow read-only model use, not yet full typed intent extraction or a measured official comparison. **Revisit when:** full scenario results and token/cost measurements permit a model selection based on quality, latency and spend.
 
 ## Workspace runtime
 

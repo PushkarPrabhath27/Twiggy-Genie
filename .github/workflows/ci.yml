@@ -46,6 +46,18 @@ jobs:
       - run: node scripts/smoke-simulator.mjs
       - run: node scripts/smoke-injection.mjs
       - run: node scripts/smoke-inspector.mjs
+      - name: Verify production bootstrap and readiness
+        run: |
+          PORT=3108 node scripts/start-production.mjs > /tmp/twiggy-production.log 2>&1 &
+          service_pid=$!
+          trap 'kill "$service_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 160); do
+            if ! kill -0 "$service_pid" 2>/dev/null; then cat /tmp/twiggy-production.log; exit 1; fi
+            if curl -fsS http://127.0.0.1:3108/health/ready > /dev/null; then ready=1; break; fi
+            sleep 0.25
+          done
+          test "$ready" -eq 1
       - name: Attempt all official initial turns (unscored diagnostic)
         run: |
           node apps/server/src/main.mjs > /tmp/twiggy-server.log 2>&1 &
@@ -60,12 +72,19 @@ jobs:
           result=$?
           set -e
           test "$result" -eq 2
+          set +e
+          pnpm eval:full
+          result=$?
+          set -e
+          test "$result" -eq 2
       - name: Preserve redacted initial-turn diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: initial-turn-diagnostics
-          path: scripts/eval/reports/official-*.json*
+          path: |
+            scripts/eval/reports/official-*.json*
+            scripts/eval/reports/full-*.jsonl
           if-no-files-found: ignore
           retention-days: 30
       - run: pnpm test

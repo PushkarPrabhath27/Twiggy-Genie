@@ -19,7 +19,7 @@ const chat = createChatController({ mcpUrl: process.env.MCP_URL ?? `http://127.0
 const cities = { Bengaluru: [12.9716, 77.5946], Mumbai: [19.076, 72.8777], Delhi: [28.6139, 77.209], Hyderabad: [17.385, 78.4867], Chennai: [13.0827, 80.2707], Pune: [18.5204, 73.8567] };
 const diets = new Set(["veg", "jain", "eggetarian", "nonveg"]);
 const sha = (token) => createHash("sha256").update(token).digest();
-const webOrigin = process.env.WEB_ORIGIN ?? (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "http://localhost:5173");
+const webOrigin = process.env.WEB_ORIGIN ?? process.env.RENDER_EXTERNAL_URL ?? (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "http://localhost:5173");
 const cookieValue = (request) => {
   const match = /(?:^|;\s*)(?:__Host-twiggy_session|twiggy_session)=([^;]+)/.exec(request.headers.cookie ?? "");
   return match ? decodeURIComponent(match[1]) : null;
