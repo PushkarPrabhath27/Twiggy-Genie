@@ -13,6 +13,7 @@ export function createGroqSearchPlanner({
     let usage = null;
     let accepted = false;
     let httpStatus = null;
+    let providerError = null;
     try {
     const response = await fetchImpl(endpoint, {
       method: "POST",
@@ -20,7 +21,7 @@ export function createGroqSearchPlanner({
       body: JSON.stringify({
         model,
         temperature: 0,
-        max_completion_tokens: 256,
+        max_completion_tokens: 512,
         tool_choice: "required",
         parallel_tool_calls: false,
         messages: [
@@ -37,7 +38,13 @@ export function createGroqSearchPlanner({
       signal: AbortSignal.timeout(5000),
     });
     httpStatus = response.status;
-    if (!response.ok) throw new Error(`Groq search planning failed (${response.status}).`);
+    if (!response.ok) {
+      try {
+        const error = (await response.json())?.error;
+        providerError = typeof error?.code === "string" && /^[a-z_]{1,40}$/.test(error.code) ? error.code : typeof error?.type === "string" && /^[a-z_]{1,40}$/.test(error.type) ? error.type : "unknown";
+      } catch { providerError = "unknown"; }
+      throw new Error(`Groq search planning failed (${response.status}).`);
+    }
     const data = await response.json();
     usage = data?.usage;
     const calls = data?.choices?.[0]?.message?.tool_calls;
@@ -65,7 +72,7 @@ export function createGroqSearchPlanner({
     accepted = true;
     return { query, action: args.action, target: groundedTarget ? target : null, quantity: boundedNumber(args.quantity), scope: args.scope, cuisine: typeof args.cuisine === "string" ? args.cuisine.slice(0, 40) : null, spice: typeof args.spice === "string" ? args.spice.slice(0, 40) : null, time_minutes: boundedNumber(args.time_minutes), max_price_inr: boundedNumber(args.max_price_inr), confidence: args.confidence, ambiguous: args.ambiguous };
     } finally {
-      try { onTelemetry({ model, duration_ms: Math.round(performance.now() - started), prompt_tokens: Number.isInteger(usage?.prompt_tokens) ? usage.prompt_tokens : null, completion_tokens: Number.isInteger(usage?.completion_tokens) ? usage.completion_tokens : null, accepted, http_status: httpStatus }); } catch { /* Observation must not affect a user turn. */ }
+      try { onTelemetry({ model, duration_ms: Math.round(performance.now() - started), prompt_tokens: Number.isInteger(usage?.prompt_tokens) ? usage.prompt_tokens : null, completion_tokens: Number.isInteger(usage?.completion_tokens) ? usage.completion_tokens : null, accepted, http_status: httpStatus, provider_error: providerError }); } catch { /* Observation must not affect a user turn. */ }
     }
   };
 }
