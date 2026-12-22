@@ -263,7 +263,8 @@ export function createCommerce(pool) {
       : (await pool.query("SELECT * FROM orders WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1", [userId])).rows[0];
     if (!order) throw error("NOT_FOUND", "Order not found.");
     const events = (await pool.query("SELECT sequence,status,occurred_at FROM order_events WHERE order_id=$1 ORDER BY sequence", [order.id])).rows;
-    return { order_id: order.id, status: order.status, total_inr: order.total_inr, events };
+    const lines = (await pool.query("SELECT dish_id,dish_name,restaurant_id,quantity,unit_price_inr FROM order_lines WHERE order_id=$1 ORDER BY dish_id", [order.id])).rows;
+    return { order_id: order.id, status: order.status, total_inr: order.total_inr, events, lines };
   }
 
   async function listOrders(userId) {

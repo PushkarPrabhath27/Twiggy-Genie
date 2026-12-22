@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is an in-progress simulated Indian food ordering assistant. The source audit, policy and MCP tests, hosted PostgreSQL transaction smoke, streamed chat transport, and a browser purchase journey pass. Full transaction coverage, a provider-backed agent, strict official evaluation, and deployment are **not yet verified**. There is no live demo URL or public MCP endpoint yet.
+Twiggy Genie is an in-progress simulated Indian food ordering assistant. The source audit, policy and MCP tests, hosted PostgreSQL transaction smoke, streamed chat transport, and browser purchase journey pass. The [live demo](https://twiggy-genie-c98s.onrender.com) and [remote MCP endpoint](https://twiggy-genie-c98s.onrender.com/mcp) run on Render with PostgreSQL. Strict official scoring and broad provider-backed language coverage remain incomplete.
 
 Hosted CI verifies repeated seeding, one-order results under 20 concurrent redemptions, stale preview denial, two approvals for a ₹2,860 order, cookie and CSRF basics, and a browser journey from profile creation to tracking. [Browser CI evidence](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50972989256) and [failure analysis](docs/FAILURE.md) show the tests and a checkout bug corrected along the way.
 
@@ -34,4 +34,4 @@ pnpm build
 pnpm test:e2e
 ```
 
-The MCP test uses the official client over HTTP to check bearer denial, eight tool calls, two user identities and malformed input. The hosted smoke validates actual purchases through the commerce API; external Inspector verification remains pending. `pnpm eval:official` attempted 40 initial turns in CI, exits 2, and marks the run `BLOCKED_UNSCORED` because it does not yet score full scenarios independently.
+The MCP test uses the official client over HTTP to check bearer denial, eight tool calls, two user identities and malformed input. A pinned Inspector check passed discovery and two authenticated calls in hosted CI. A separate external smoke exercised all eight tools against the live Render service. `pnpm eval:official` and `pnpm eval:full` gather diagnostics but exit 2 because strict scenario scoring still lacks independent observations.
