@@ -5,9 +5,15 @@ export function createGroqSearchPlanner({
   model = process.env.GROQ_MODEL ?? "openai/gpt-oss-20b",
   endpoint = "https://api.groq.com/openai/v1/chat/completions",
   fetchImpl = fetch,
+  onTelemetry = () => {},
 } = {}) {
   if (!apiKey) return null;
   return async function planSearch(text) {
+    const started = performance.now();
+    let usage = null;
+    let accepted = false;
+    let httpStatus = null;
+    try {
     const response = await fetchImpl(endpoint, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
@@ -30,8 +36,10 @@ export function createGroqSearchPlanner({
       }),
       signal: AbortSignal.timeout(5000),
     });
+    httpStatus = response.status;
     if (!response.ok) throw new Error(`Groq search planning failed (${response.status}).`);
     const data = await response.json();
+    usage = data?.usage;
     const calls = data?.choices?.[0]?.message?.tool_calls;
     if (!Array.isArray(calls) || calls.length !== 1 || calls[0]?.function?.name !== "search_catalogue") return null;
     let args;
@@ -54,6 +62,10 @@ export function createGroqSearchPlanner({
     const cityOnly = /^(?:Bengaluru|Bangalore|Mumbai|Delhi|Hyderabad|Chennai|Pune)$/i.test(target);
     const targetWords = target.toLowerCase().match(/[a-z]{3,}/g) ?? [];
     const groundedTarget = !cityOnly && targetWords.length > 0 && targetWords.every((word) => source.includes(word)) && !targetWords.some((word) => new RegExp(`\\b(?:no|without|avoid|not)\\s+${word}\\b`, "i").test(text));
+    accepted = true;
     return { query, action: args.action, target: groundedTarget ? target : null, quantity: boundedNumber(args.quantity), scope: args.scope, cuisine: typeof args.cuisine === "string" ? args.cuisine.slice(0, 40) : null, spice: typeof args.spice === "string" ? args.spice.slice(0, 40) : null, time_minutes: boundedNumber(args.time_minutes), max_price_inr: boundedNumber(args.max_price_inr), confidence: args.confidence, ambiguous: args.ambiguous };
+    } finally {
+      try { onTelemetry({ model, duration_ms: Math.round(performance.now() - started), prompt_tokens: Number.isInteger(usage?.prompt_tokens) ? usage.prompt_tokens : null, completion_tokens: Number.isInteger(usage?.completion_tokens) ? usage.completion_tokens : null, accepted, http_status: httpStatus }); } catch { /* Observation must not affect a user turn. */ }
+    }
   };
 }

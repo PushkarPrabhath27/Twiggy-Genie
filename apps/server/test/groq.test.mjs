@@ -5,12 +5,15 @@ import { createGroqSearchPlanner } from "../src/chat/groq.mjs";
 test("Groq planner accepts only one bounded read-only search proposal", async () => {
   let request;
   const typed = { query: "dosa", action: "search", target: "dosa", quantity: null, scope: "item", cuisine: null, spice: null, time_minutes: null, max_price_inr: null, confidence: 0.9, ambiguous: false };
+  const telemetry = [];
   const fetchImpl = async (_url, init) => {
     request = init;
-    return { ok: true, json: async () => ({ choices: [{ message: { tool_calls: [{ function: { name: "search_catalogue", arguments: JSON.stringify(typed) } }] } }] }) };
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { tool_calls: [{ function: { name: "search_catalogue", arguments: JSON.stringify(typed) } }] } }], usage: { prompt_tokens: 123, completion_tokens: 25 } }) };
   };
-  const planner = createGroqSearchPlanner({ apiKey: "test-secret", fetchImpl });
+  const planner = createGroqSearchPlanner({ apiKey: "test-secret", fetchImpl, onTelemetry: (event) => telemetry.push(event) });
   assert.deepEqual(await planner("find dosa"), typed);
+  assert.deepEqual(telemetry.map(({ prompt_tokens, completion_tokens, accepted, http_status }) => ({ prompt_tokens, completion_tokens, accepted, http_status })), [{ prompt_tokens: 123, completion_tokens: 25, accepted: true, http_status: 200 }]);
+  assert.equal(JSON.stringify(telemetry).includes("test-secret"), false);
   const body = JSON.parse(request.body);
   assert.equal(body.model, "openai/gpt-oss-20b");
   assert.deepEqual(body.tools.map((tool) => tool.function.name), ["search_catalogue"]);
