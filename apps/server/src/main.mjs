@@ -12,6 +12,7 @@ import { createOrderEventsHandler } from "./order-events.mjs";
 import { updateProfile } from "./profile.mjs";
 import { signup, login, logout, authenticateSession, sessionCookie, clearSessionCookie, validateCookieMutation } from "./auth.mjs";
 import { consumeEvalRateLimit, revokeEvalToken } from "./eval-auth.mjs";
+import { consumeAccountRateLimit } from "./account-rate.mjs";
 
 const app = Fastify({ logger: { redact: ["req.headers.authorization", "req.headers.cookie", "req.body.token", "res.headers.set-cookie"] }, bodyLimit: 65536 });
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL ?? "postgres://twiggy:twiggy_local_only@localhost:5432/twiggy_genie", max: 10 });
@@ -80,12 +81,14 @@ function searchFilters(query = {}) {
 
 app.post("/api/auth/signup", async (request, reply) => {
   if (request.headers.origin !== webOrigin) return reply.code(403).send({ code: "ORIGIN_DENIED", message: "Use the configured web origin." });
+  if (!await consumeAccountRateLimit(pool, request.ip, "signup")) return reply.header("Retry-After", "3600").code(429).send({ code: "RATE_LIMITED", message: "Please try again later." });
   const created = await signup(pool, request.body ?? {});
   reply.header("Set-Cookie", sessionCookie(created.session_token));
   return { csrf_token: created.csrf_token, expires_in_seconds: created.expires_in_seconds };
 });
 app.post("/api/auth/login", async (request, reply) => {
   if (request.headers.origin !== webOrigin) return reply.code(403).send({ code: "ORIGIN_DENIED", message: "Use the configured web origin." });
+  if (!await consumeAccountRateLimit(pool, request.ip, "login")) return reply.header("Retry-After", "3600").code(429).send({ code: "RATE_LIMITED", message: "Please try again later." });
   const created = await login(pool, request.body ?? {});
   reply.header("Set-Cookie", sessionCookie(created.session_token));
   return { csrf_token: created.csrf_token, expires_in_seconds: created.expires_in_seconds };

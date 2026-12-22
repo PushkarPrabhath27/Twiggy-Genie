@@ -22,6 +22,7 @@ export async function cleanupExpiredEvalUsers(pool, { retentionHours = 48, batch
       await client.query("DELETE FROM users WHERE id=ANY($1::uuid[])", [ids]);
     }
     await client.query("DELETE FROM eval_rate_limits WHERE window_start<now()-interval '2 days'");
+    await client.query("DELETE FROM account_rate_limits WHERE window_start<now()-interval '2 days'");
     await client.query("COMMIT");
     return ids.length;
   } catch (error) {

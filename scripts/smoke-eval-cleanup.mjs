@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
 import { consumeEvalRateLimit } from "../apps/server/src/eval-auth.mjs";
+import { consumeAccountRateLimit } from "../apps/server/src/account-rate.mjs";
 import { cleanupExpiredEvalUsers } from "../apps/server/src/eval-cleanup.mjs";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -39,9 +40,13 @@ try {
     await client.query("UPDATE eval_rate_limits SET request_count=299 WHERE key_hash=$1", [hash(`ip:${address}`)]);
     assert.equal(await consumeEvalRateLimit(client, address), true);
     assert.equal(await consumeEvalRateLimit(client, address), false);
+    assert.equal(await consumeAccountRateLimit(client, address, "signup"), true);
+    await client.query("UPDATE account_rate_limits SET request_count=29 WHERE key_hash=$1", [hash(`signup:${address}`)]);
+    assert.equal(await consumeAccountRateLimit(client, address, "signup"), true);
+    assert.equal(await consumeAccountRateLimit(client, address, "signup"), false);
     await client.query("ROLLBACK");
   } finally { client.release(); }
-  process.stdout.write(JSON.stringify({ status: "pass", checks: ["expired eval account with orders removed", "active eval account retained", "ordinary account retained", "bounded cleanup is repeatable", "atomic rate ceiling"] }) + "\n");
+  process.stdout.write(JSON.stringify({ status: "pass", checks: ["expired eval account with orders removed", "active eval account retained", "ordinary account retained", "bounded cleanup is repeatable", "atomic eval and account rate ceilings"] }) + "\n");
 } finally {
   if (userIds.length > 1) await pool.query("DELETE FROM users WHERE id=ANY($1::uuid[])", [userIds.slice(1)]);
   await pool.end();
