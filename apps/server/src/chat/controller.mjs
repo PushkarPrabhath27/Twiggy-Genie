@@ -189,10 +189,11 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       const city = turn.match(/\b(Bengaluru|Mumbai|Delhi|Hyderabad|Chennai|Pune)\b/i)?.[1];
       const namedRestaurant = /\bfrom\s+([^,]+?)(?:\s*,|\s+whatever|$)/i.exec(turn)?.[1]?.trim();
       const foodQuery = parsed.dish && !["lunch", "dinner"].includes(parsed.dish.toLowerCase()) ? parsed.dish : undefined;
-      let modelQuery;
+      let modelIntent;
       if (searchPlanner && !namedRestaurant && !foodQuery) {
-        try { modelQuery = await searchPlanner(turn); } catch { /* Search remains available during provider outages. */ }
+        try { modelIntent = await searchPlanner(turn); } catch { /* Search remains available during provider outages. */ }
       }
+      const modelQuery = typeof modelIntent === "string" ? modelIntent : modelIntent?.query;
       const results = await call("search_restaurants", { ...(namedRestaurant ? { query: namedRestaurant } : foodQuery ? { query: foodQuery } : modelQuery ? { query: modelQuery } : {}), ...(match ? { max_price: Number(match[1]) - 1 } : inclusiveCap ? { max_price: Number(inclusiveCap[1]) } : {}), ...(eta ? { max_eta_minutes: Number(eta[1]) } : {}), ...(spice !== undefined ? { min_spice_level: 3 } : {}), ...(city ? { city } : {}), ...(parsed.requestDiet ? { veg: parsed.requestDiet } : {}), ...(parsed.cuisine ? { cuisine: parsed.cuisine } : {}), ...(parsed.quantity ? { quantity: parsed.quantity } : {}), ...(parsed.exclusions.length ? { allergens: parsed.exclusions } : {}), limit: 5 });
       const candidates = results.restaurants ?? results.results ?? [];
       if (!candidates.length) return { reply: results.message ?? `I couldn’t verify a matching ${namedRestaurant ? "restaurant" : "meal"} under those constraints. Would you like to change one requirement?`, state: "clarifying", results };
