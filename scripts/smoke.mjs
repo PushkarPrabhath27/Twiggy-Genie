@@ -75,6 +75,12 @@ try {
   assert.equal(latestByChat.value.order?.order_id, placed.value.order_id);
   const foreign = await call(`/api/orders/${placed.value.order_id}`, { token: second.value.token });
   assert.equal(foreign.status, 404);
+  const cancelled = await call(`/api/orders/${placed.value.order_id}/cancel`, { token, method: "POST", body: {} });
+  assert.equal(cancelled.status, 200);
+  assert.equal(cancelled.value.status, "CANCELLED");
+  const cancelledAgain = await call(`/api/orders/${placed.value.order_id}/cancel`, { token, method: "POST", body: {} });
+  assert.equal(cancelledAgain.status, 200);
+  assert.equal(cancelledAgain.value.status, "CANCELLED");
   assert.equal((await call("/api/cart", { token: second.value.token, method: "POST", body: { dish_id: "D2114" } })).status, 200);
   const beforeProfileEdit = await call("/api/orders/preview", { token: second.value.token, method: "POST", body: {} });
   assert.equal(beforeProfileEdit.status, 200);
@@ -143,7 +149,7 @@ try {
   const signedIn = await call("/api/auth/login", { method: "POST", headers: { Origin: origin }, body: { email, password } });
   assert.equal(signedIn.status, 200, JSON.stringify(signedIn.value));
   assert.notEqual(signedIn.setCookie?.split(";", 1)[0], cookie);
-  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "idempotent retry and key mismatch", "replay denial", "order ownership", "latest-order MCP chat tracking", "profile edit invalidates preview", "cart constraint edit invalidates preview", "profile diet cannot be relaxed", "20-way single placement", "high-value distinct second approval", "account cookie, CSRF, logout and login"] }) + "\n");
+  process.stdout.write(JSON.stringify({ status: "pass", checks: ["two isolated tokens", "25 menu rows", "closed denial", "cart total", "preview", "placement", "idempotent retry and key mismatch", "replay denial", "order ownership", "latest-order MCP chat tracking", "idempotent cancellation", "profile edit invalidates preview", "cart constraint edit invalidates preview", "profile diet cannot be relaxed", "20-way single placement", "high-value distinct second approval", "account cookie, CSRF, logout and login"] }) + "\n");
 } finally {
   server.kill("SIGTERM");
   if (server.exitCode === null) await Promise.race([once(server, "exit"), new Promise((resolve) => setTimeout(resolve, 2000))]);
