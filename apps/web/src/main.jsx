@@ -10,6 +10,14 @@ function ResultCards({ results, onAdd, adding }) {
   if (!dishes.length) return <div className="no-match"><b>No verified match yet.</b><span>Nothing was added to your cart. You can loosen a time or price limit, or ask me to search another way.</span></div>;
   return <div className="result-list" aria-label="Matching meals">{dishes.slice(0, 3).map(({ restaurant, dish }) => <article className="result-card" key={dish.dish_id || dish.id}><div className="result-top"><span className="eyebrow">{restaurant.name} · {restaurant.id}</span><span className="result-rating">★ {dish.rating ?? restaurant.rating ?? '—'}</span></div><h3>{dish.name}</h3><div className="result-facts"><b>₹{dish.price_inr}</b><span>{dish.eta_minutes} min</span><span>{dish.veg_type === 'veg' ? 'Vegetarian' : dish.veg_type}</span><span>Spice {dish.spice_level ?? '—'}/5</span></div><div className="why-fit"><b>Why this fits</b><span>₹{dish.price_inr} for this dish · {dish.prep_minutes} min prep + {dish.eta_minutes - dish.prep_minutes} min estimated travel</span><span>{dish.allergens?.length ? `Catalogue lists: ${dish.allergens.join(', ')}` : 'No allergens listed in the catalogue'} · Kitchen cross-contact unknown</span></div><button className="add-result" disabled={adding === (dish.dish_id || dish.id)} onClick={() => onAdd(dish)}>{adding === (dish.dish_id || dish.id) ? 'Adding…' : `Add · ₹${dish.price_inr}`} <span>Dish {dish.dish_id || dish.id}</span></button></article>)}</div>;
 }
+function ProfileEditor({ profile, onSave, onClose }) {
+  const [fields, setFields] = useState({ city: profile.city, diet: profile.diet, allergens: (profile.allergens || []).join(', '), budget: profile.budget_inr == null ? '' : String(profile.budget_inr) });
+  return <form className="profile-editor" onSubmit={event => { event.preventDefault(); onSave(fields); }}>
+    <div className="profile-editor-title"><div><span className="eyebrow">YOUR PREFERENCES</span><h2>Make this meal fit.</h2></div><button type="button" onClick={onClose} aria-label="Close profile editor">×</button></div>
+    <div className="fields"><label>City<select value={fields.city} onChange={event => setFields({ ...fields, city: event.target.value })}>{['Bengaluru','Mumbai','Delhi','Hyderabad','Chennai','Pune'].map(city => <option key={city}>{city}</option>)}</select></label><label>Diet<select value={fields.diet} onChange={event => setFields({ ...fields, diet: event.target.value })}>{['veg','jain','eggetarian','nonveg'].map(diet => <option key={diet} value={diet}>{diet[0].toUpperCase()+diet.slice(1)}</option>)}</select></label><label>Excluded allergens<input value={fields.allergens} onChange={event => setFields({ ...fields, allergens: event.target.value })} /></label><label>Budget in ₹<input inputMode="numeric" value={fields.budget} onChange={event => setFields({ ...fields, budget: event.target.value })} /></label></div>
+    <p>Changing these details invalidates any open order preview. Delivery uses an approximate city location.</p><button className="start">Save preferences</button>
+  </form>;
+}
 function App() {
   const [token, setToken] = useState('');
   const [profile, setProfile] = useState(null);
@@ -22,6 +30,7 @@ function App() {
   const [messages, setMessages] = useState([{ role: 'assistant', text: 'Namaste! Tell me what sounds good. I’ll check the menu against your preferences and show you why it fits.' }]);
   const [error, setError] = useState('');
   const [adding, setAdding] = useState('');
+  const [editingProfile, setEditingProfile] = useState(false);
   async function api(path, init = {}) {
     const response = await fetch(`${API}${path}`, { ...init, headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init.headers } });
     const data = await response.json().catch(() => ({}));
@@ -42,6 +51,15 @@ function App() {
     finally { setBusy(false); }
   }
   async function refreshCart() { const next = await api('/api/cart'); setCart(next); setPreview(null); }
+  async function saveProfile(fields) {
+    setError('');
+    if (fields.budget.trim() && !/^\d+$/.test(fields.budget.trim())) { setError('Enter a whole-number budget.'); return; }
+    try {
+      const updated = await api('/api/profile', { method: 'PATCH', body: JSON.stringify({ city: fields.city, diet: fields.diet, allergens: fields.allergens.split(',').map(item => item.trim()).filter(Boolean), budget_inr: fields.budget.trim() ? Number(fields.budget) : null }) });
+      setProfile(updated); setEditingProfile(false); await refreshCart();
+      setMessages(messages => [...messages, { role: 'assistant', text: 'Preferences updated. I’ll check the new details before another checkout.' }]);
+    } catch (cause) { setError(cause.message); }
+  }
   async function addDish(dish) {
     const dishId = dish.dish_id || dish.id;
     setAdding(dishId); setError('');
@@ -66,7 +84,8 @@ function App() {
     finally { setBusy(false); }
   }
   return <main className="shell">
-    <header><div className="brand"><span className="mark">t.</span><span><b>twiggy genie</b><small>your thoughtful food companion</small></span></div>{profile&&<button className="location" aria-label="Delivery location">⌖ &nbsp; {profile.city || form.city} <span>⌄</span></button>}<button className="profile" aria-label={profile?'Profile':'Guest'}>{profile?'P':'·'}</button></header>
+    <header><div className="brand"><span className="mark">t.</span><span><b>twiggy genie</b><small>your thoughtful food companion</small></span></div>{profile&&<button className="location" aria-label="Edit delivery location" onClick={()=>setEditingProfile(open=>!open)}>⌖ &nbsp; {profile.city || form.city} <span>⌄</span></button>}<button className="profile" aria-label={profile?'Edit profile':'Guest'} aria-expanded={profile ? editingProfile : undefined} disabled={!profile} onClick={()=>setEditingProfile(open=>!open)}>{profile?'P':'·'}</button></header>
+    {profile&&editingProfile&&<ProfileEditor profile={profile} onSave={saveProfile} onClose={()=>setEditingProfile(false)}/>}
     {!profile&&<form className="onboarding" onSubmit={startSession}><span className="eyebrow">LET’S MAKE THIS YOURS</span><h2>A few details, then we’ll find your meal.</h2><div className="fields"><label>City<select value={form.city} onChange={e=>setForm({...form,city:e.target.value})}>{['Bengaluru','Mumbai','Delhi','Hyderabad','Chennai','Pune'].map(c=><option key={c}>{c}</option>)}</select></label><label>Diet<select value={form.diet} onChange={e=>setForm({...form,diet:e.target.value})}>{['veg','jain','eggetarian','nonveg'].map(c=><option key={c} value={c}>{c[0].toUpperCase()+c.slice(1)}</option>)}</select></label><label>Allergies <small>(comma separated; blank means none)</small><input value={form.allergens} onChange={e=>setForm({...form,allergens:e.target.value})}/></label><label>Budget <small>(₹)</small><input inputMode="numeric" value={form.budget} onChange={e=>setForm({...form,budget:e.target.value})}/></label></div><button className="start" disabled={busy}>Create a demo profile</button><small>Simulated ordering only. No payment or delivery.</small></form>}
     <div className="layout"><section className="conversation" aria-label="Genie conversation"><div className="heading"><span className="eyebrow">A LITTLE HELP WITH LUNCH</span><h1>What are you<br/><em>in the mood for?</em></h1><p>Tell me what matters. I’ll find a meal that fits.</p></div>
       <div className="chips" aria-label="Try a suggestion">{['Spicy, under ₹300','Something Jain','Show me quick meals'].map(x=><button key={x} onClick={()=>send(x)}>{x} <span>↗</span></button>)}</div>

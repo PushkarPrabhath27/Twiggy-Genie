@@ -127,6 +127,13 @@ try {
   assert.equal(stageOne.status, 200);
   assert.equal(stageOne.value.code, "SECOND_CONFIRMATION_REQUIRED");
   assert.ok(stageOne.value.confirmation_id);
+  const beforeSecondDb = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await beforeSecondDb.connect();
+  try {
+    const officeTokenHash = createHash("sha256").update(officeToken).digest();
+    const officeOrders = await beforeSecondDb.query("SELECT count(*)::int AS n FROM orders WHERE user_id=(SELECT user_id FROM api_tokens WHERE token_hash=$1)", [officeTokenHash]);
+    assert.equal(officeOrders.rows[0].n, 0, "stage one must not create an order");
+  } finally { await beforeSecondDb.end(); }
   const stageOneReplay = await call("/api/orders", { token: officeToken, method: "POST", body: { confirmation_id: officePreview.value.confirmation_id } });
   assert.equal(stageOneReplay.status, 400);
   assert.equal(stageOneReplay.value.code, "CONFIRMATION_USED");
