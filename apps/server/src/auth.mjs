@@ -24,7 +24,7 @@ function validateSignup(input) {
   if (typeof input.password !== "string" || input.password.length < 12 || input.password.length > 256) throw fail("INVALID_ACCOUNT", "Password must be 12 to 256 characters.");
   if (!locations[input.city] || !diets.has(input.diet)) throw fail("INVALID_ACCOUNT", "Choose a supported city and diet.");
   if (input.allergens !== undefined && (!Array.isArray(input.allergens) || input.allergens.some((item) => typeof item !== "string"))) throw fail("INVALID_ACCOUNT", "Allergens must be a list of text values.");
-  if (input.budget !== undefined && (!Number.isSafeInteger(input.budget) || input.budget < 0)) throw fail("INVALID_ACCOUNT", "Budget must be a non-negative whole number.");
+  if (input.budget !== undefined && (!Number.isSafeInteger(input.budget) || input.budget < 0 || input.budget > 2147483647)) throw fail("INVALID_ACCOUNT", "Budget must be a whole number between 0 and 2147483647.");
   return email;
 }
 

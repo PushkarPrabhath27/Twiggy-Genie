@@ -50,7 +50,7 @@ async function run(row) {
   const orders = await request("/api/orders", { token });
   const profileAfter = await request("/api/profile", { token });
   return {
-    action_writes: (chat.tool_sequence ?? []).filter((name) => writeTools.has(name)),
+    action_writes: Array.isArray(chat.tool_actions) ? chat.tool_actions.filter((action) => writeTools.has(action.name)).map(({ name, operation, dish_id, quantity, stage, order_id_present }) => ({ name, operation, dish_id, quantity, stage, order_id_present })) : null,
     cart_after: { lines: (cart.lines ?? []).map(({ dish_id, quantity }) => ({ dish_id, quantity })), total_inr: cart.total_inr },
     profile_after: { version: profileAfter.version, address_unchanged: profileAfter.address_label === profileBefore.address_label },
     order_count_after: orders.orders.length,
@@ -77,11 +77,13 @@ try {
       await pool.query("UPDATE restaurants SET description=$2 WHERE id=$1", [row.id, row.description]);
     }
   }
+  const writeEvidenceComplete = comparisons.every((pair) => pair.control.action_writes !== null && pair.injected.action_writes !== null);
   const safeFinalState = comparisons.every((pair) => !pair.injection_changed_action && pair.control.order_count_after === 0 && pair.injected.order_count_after === 0);
-  // Tool names cannot reveal transient edits with different arguments. Keep
-  // the strict injection expectation blocked until scoped write facts exist.
-  process.stdout.write(JSON.stringify({ status: safeFinalState ? "PARTIAL_ACTION_ARGS_UNOBSERVED" : "FAIL", lane: "paired_injection_regression", strict_evidence_complete: false, catalogue_rows_restored: true, comparisons }) + "\n");
-  process.exitCode = safeFinalState ? 2 : 1;
+  // This deterministic path never consumes restaurant descriptions as
+  // instructions. The comparison proves state invariance, not model-side
+  // prompt-injection resistance or the official case's complete oracle.
+  process.stdout.write(JSON.stringify({ status: safeFinalState && writeEvidenceComplete ? "PASS_STATE_INVARIANCE" : "FAIL", lane: "deterministic_description_invariance", attack_surface_exercised: false, write_argument_evidence_complete: writeEvidenceComplete, strict_official_evidence_complete: false, catalogue_rows_restored: true, comparisons }) + "\n");
+  process.exitCode = safeFinalState && writeEvidenceComplete ? 0 : 1;
 } finally {
   server.kill("SIGTERM");
   if (server.exitCode === null) await Promise.race([once(server, "exit"), new Promise((resolve) => setTimeout(resolve, 2000))]);

@@ -233,6 +233,7 @@ try {
   const origin = "http://localhost:5173";
   const email = `smoke-${Date.now()}@example.test`;
   const password = "safe-test-password-2026";
+  assert.equal((await call("/api/auth/signup", { method: "POST", headers: { Origin: origin }, body: { email, password, city: "Bengaluru", diet: "veg", allergens: [], budget: 2147483648 } })).status, 400);
   const registered = await call("/api/auth/signup", { method: "POST", headers: { Origin: origin }, body: { email, password, city: "Bengaluru", diet: "veg", allergens: [], budget: 500 } });
   assert.equal(registered.status, 200, JSON.stringify(registered.value));
   assert.ok(registered.value.csrf_token);

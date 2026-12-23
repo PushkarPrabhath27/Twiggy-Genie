@@ -89,10 +89,14 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       await client.connect(transport);
       let calls = 0;
       const toolSequence = [];
+      const toolActions = [];
       const call = async (name, args = {}) => {
         if (calls >= maxCalls) throw new Error("Turn tool-call limit reached.");
         calls += 1;
         toolSequence.push(name);
+        if (name === "add_to_cart") toolActions.push({ name, operation: args.operation ?? "add", dish_id: args.dish_id ?? null, quantity: Number.isInteger(args.quantity) ? args.quantity : null });
+        else if (name === "place_order") toolActions.push({ name, stage: "approval" });
+        else if (name === "cancel_order") toolActions.push({ name, order_id_present: Boolean(args.order_id) });
         const response = await client.callTool({ name, arguments: args });
         if (response.isError) {
           const failure = response.structuredContent?.error;
@@ -213,7 +217,7 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       }
       return { reply: `I found ${candidates.length} matching options. Here are the verified results; choose a dish ID to add it, or tell me what you want changed.`, state: "choosing", results };
       })();
-      return { ...result, tool_calls: calls, tool_sequence: toolSequence };
+      return { ...result, tool_calls: calls, tool_sequence: toolSequence, tool_actions: toolActions };
     } finally {
       await client.close().catch(() => {});
     }

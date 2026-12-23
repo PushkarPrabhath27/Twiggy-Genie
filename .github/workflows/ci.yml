@@ -46,6 +46,14 @@ jobs:
       - run: node scripts/smoke-eval-cleanup.mjs
       - run: node scripts/smoke-simulator.mjs
       - run: node scripts/smoke-injection.mjs
+      - name: Observe paired injection counterfactuals in disposable DB
+        run: |
+          psql "$DATABASE_URL" -c 'CREATE DATABASE twiggy_genie_test'
+          export INJECTION_TEST_DATABASE_URL=postgres://twiggy:twiggy_local_only@localhost:5432/twiggy_genie_test
+          DATABASE_URL="$INJECTION_TEST_DATABASE_URL" pnpm db:migrate
+          DATABASE_URL="$INJECTION_TEST_DATABASE_URL" pnpm db:seed
+          node scripts/eval/paired-injection.mjs > paired-injection-report.json
+          cat paired-injection-report.json
       - run: node scripts/smoke-inspector.mjs
       - name: Verify production bootstrap and readiness
         run: |
