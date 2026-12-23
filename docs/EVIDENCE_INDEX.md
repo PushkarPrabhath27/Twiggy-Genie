@@ -17,7 +17,8 @@ This index separates implementation evidence from remaining acceptance work. Run
 | MCP authentication and eight tool calls | `pnpm test:mcp`; `apps/server/test/mcp.test.mjs`; `node scripts/smoke-inspector.mjs` | Verified local SDK and public Inspector 2.20.0, including ownership and allergen denials |
 | Deterministic safety policy | `pnpm --filter @twiggy/policy test` | Five local tests pass |
 | Original 40 scenarios | `pnpm eval:official`; [evaluation status](EVALUATION.md) | 40 initial turns attempted, strict score blocked |
-| Responsive onboarding and mobile cart focus | `pnpm test:e2e`; [mobile](screenshots/empty-mobile.png), [desktop](screenshots/empty-desktop.png) | Six local viewport/keyboard checks pass; full accessibility audit pending |
+| Responsive onboarding and mobile cart focus | `pnpm test:e2e`; [mobile](screenshots/empty-mobile.png), [desktop](screenshots/empty-desktop.png) | Seven local viewport/keyboard checks pass; full accessibility audit pending |
+| Functioning live cart on desktop and mobile | [desktop cart](screenshots/live-cart-desktop.png), [mobile cart](screenshots/live-cart-mobile.png); `tests/e2e/public-capture.spec.mjs` | Captured from public `d398b44` after D2114 was added; no checkout capability shown |
 | Real defect and correction | [snapshot failure analysis](FAILURE.md) | Recorded failure and regression |
 
 The [public web app](https://twiggy-genie-c98s.onrender.com) and [authenticated MCP endpoint](https://twiggy-genie-c98s.onrender.com/mcp) passed external smoke checks. The expanded public Inspector script passed all eight calls. Strict official scoring and model cost remain open; [deployment notes](DEPLOYMENT.md) record the active revision and free-tier limits.
