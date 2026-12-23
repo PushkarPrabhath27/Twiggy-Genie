@@ -126,6 +126,23 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   assert.equal(calls.find(([name, args]) => name === "add_to_cart" && args.operation === "set")?.[1]?.quantity, 2);
 
   calls.length = 0;
+  const editedById = await turn("set D0001 to 3", "edit-id");
+  assert.equal(editedById.state, "editing");
+  assert.equal(calls.find(([name, args]) => name === "add_to_cart" && args.operation === "set")?.[1]?.dish_id, "D0001");
+  assert.equal(calls.find(([name, args]) => name === "add_to_cart" && args.operation === "set")?.[1]?.quantity, 3);
+  assert.equal(calls.some(([name]) => name === "place_order"), false);
+
+  calls.length = 0;
+  const removedByName = await turn("remove Meal from my cart", "edit-name");
+  assert.equal(removedByName.state, "editing");
+  assert.equal(calls.find(([name, args]) => name === "add_to_cart" && args.operation === "remove")?.[1]?.dish_id, "D0001");
+
+  calls.length = 0;
+  const missingEdit = await turn("remove D9999", "edit-missing");
+  assert.equal(missingEdit.state, "clarifying");
+  assert.equal(calls.some(([name]) => name === "add_to_cart" || name === "place_order"), false);
+
+  calls.length = 0;
   const absent = await turn("order 10 paneer biryanis for the office", "absent-item");
   assert.equal(absent.state, "clarifying");
   assert.equal(calls.find(([name]) => name === "search_restaurants")?.[1]?.query, "paneer biryani");

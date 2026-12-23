@@ -29,6 +29,20 @@ function summarizeCart(cart) {
   return `Your cart has ${lines}. Total ₹${cart.total_inr}; estimated ${cart.eta_minutes} minutes.`;
 }
 
+function cartEdit(turn, cart) {
+  const remove = /^(?:please\s+)?(?:remove|delete|take out)\s+(.+?)(?:\s+from\s+(?:my\s+|the\s+)?cart)?[.!]?$/i.exec(turn);
+  const set = /^(?:please\s+)?(?:make|set|change)\s+(.+?)\s+(?:to\s+)?(\d+)\s*(?:x|pieces?|portions?)?[.!]?$/i.exec(turn);
+  if (!remove && !set) return null;
+  const reference = (remove?.[1] ?? set[1]).trim().replace(/^(?:the|my)\s+/i, "");
+  const quantity = remove ? 0 : Number(set[2]);
+  if (!Number.isInteger(quantity) || quantity < 0 || quantity > 99) return { error: "Choose a quantity from 0 to 99." };
+  const lines = cart.lines ?? [];
+  const id = reference.match(/^D\d{4}$/i)?.[0]?.toUpperCase();
+  const matches = lines.filter(line => id ? line.dish_id === id : line.name?.toLowerCase() === reference.toLowerCase());
+  if (matches.length !== 1) return { error: matches.length ? "Several cart dishes have that name. Please use the dish ID." : "I could not find that dish in your cart. Please use its dish ID." };
+  return { dish_id: matches[0].dish_id, quantity };
+}
+
 function readConstraints(text) {
   const diet = /\b(jain|eggetarian|vegetarian|vegan|non[- ]?veg(?:etarian)?|veg)\b/i.exec(text)?.[1]?.toLowerCase();
   const requestDiet = !diet ? undefined : diet === "vegetarian" || diet === "vegan" ? "veg" : diet.startsWith("non") ? "nonveg" : diet;
@@ -169,6 +183,16 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         if (cart.lines?.length !== 1) return { reply: "Which item should I make two?", state: "clarifying", cart };
         const changed = await call("add_to_cart", { dish_id: cart.lines[0].dish_id, operation: "set", quantity: 2, expected_cart_version: cart.cart_version });
         return { reply: `Set ${cart.lines[0].name} to two. ${summarizeCart(changed)}`, state: "editing", cart: changed };
+      }
+
+      if (/^(?:please\s+)?(?:remove|delete|take out|make|set|change)\b/i.test(turn)) {
+        const cart = await call("view_cart");
+        const edit = cartEdit(turn, cart);
+        if (edit) {
+          if (edit.error) return { reply: edit.error, state: "clarifying", cart };
+          const changed = await call("add_to_cart", { dish_id: edit.dish_id, operation: edit.quantity === 0 ? "remove" : "set", ...(edit.quantity ? { quantity: edit.quantity } : {}), expected_cart_version: cart.cart_version });
+          return { reply: `${edit.quantity ? `Set ${edit.dish_id} to ${edit.quantity}.` : `Removed ${edit.dish_id}.`} ${summarizeCart(changed)}`, state: "editing", cart: changed };
+        }
       }
 
       if (/\b(?:track|where|status|my orders)\b/i.test(turn) && /\border(?:s)?\b/i.test(turn)) {
