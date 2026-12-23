@@ -365,6 +365,13 @@ function App() {
     }
   }
 
+  // Lock body scroll whenever Genie chat or Cart drawer is open (no 10px double scrollbar)
+  useEffect(() => {
+    const locked = chatOpen || cartOpen || showConfirm;
+    document.body.style.overflow = locked ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [chatOpen, cartOpen, showConfirm]);
+
   // Accessible mobile cart dialog handling
   useEffect(() => {
     if (cartOpen && voiceStatus === 'listening') stopVoiceSession();
@@ -568,10 +575,10 @@ function App() {
           <div className="tg-hero-inner">
             <span className="tg-eyebrow"><span className="grad-text">✦ AI-verified Indian food ordering</span></span>
             <h1 className="tg-hero-title">
-              <span className="w" style={{ animationDelay: '0ms' }}>Cravings,</span>
-              <span className="w w-verified" style={{ animationDelay: '60ms' }}>verified</span>
-              <span className="w" style={{ animationDelay: '120ms' }}>&amp;</span>
-              <span className="w" style={{ animationDelay: '180ms' }}>delivered.</span>
+              <span className="w w0">Cravings,</span>
+              <span className="w w-verified w1">verified</span>
+              <span className="w w2">&amp;</span>
+              <span className="w w3">delivered.</span>
             </h1>
             <p className="tg-hero-sub">Order in English, Hinglish, or live voice. Every dish is checked against your diet, allergies, spice preference, and budget before checkout.</p>
 
@@ -579,7 +586,7 @@ function App() {
               <span className="tg-search-icon" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
               </span>
-              <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Try 'spicy paneer tikka under ₹250'…" aria-label="Search dishes or restaurants" />
+              <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Try 'spicy paneer under ₹250'…" aria-label="Search dishes or restaurants" />
               <button type="button" className="tg-mic-pill" aria-label="Start voice search" onClick={toggleVoice}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" x2="12" y1="19" y2="22" /></svg>
               </button>
@@ -624,7 +631,7 @@ function App() {
 
               <div className="wizard-body">
                 {step === 1 && (
-                  <div style={{ display: 'grid', gap: 10 }}>
+                  <div className="step-stack">
                     <label htmlFor="wizard-city">City
                       <input
                         id="wizard-city"
@@ -648,7 +655,7 @@ function App() {
                 {step === 2 && (
                   <>
                     <div>
-                      <span style={{ fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 8 }}>Diet</span>
+                      <span className="label-block">Diet</span>
                       <div className="chip-group">
                         {DIET_OPTIONS.map(d => (
                           <button key={d.id} type="button" className={`sel-chip ${form.diet === d.id ? 'active' : ''}`} onClick={() => setForm({ ...form, diet: d.id })}>
@@ -659,7 +666,7 @@ function App() {
                       </div>
                     </div>
                     <div>
-                      <span style={{ fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 8 }}>Allergies (select any to exclude)</span>
+                      <span className="label-block">Allergies (select any to exclude)</span>
                       <div className="chip-group">
                         {ALLERGY_OPTIONS.map(a => {
                           const on = form.allergens.includes(a);
@@ -676,17 +683,20 @@ function App() {
                 )}
 
                 {step === 3 && (
-                  <div className="slider-wrap">
-                    <span className="slider-bubble" style={{ left: `${sliderPct}%` }}>₹{form.budget}</span>
-                    <label htmlFor="wizard-budget" className="sr-only">Budget in rupees</label>
-                    <input id="wizard-budget" className="tg-range" type="range" min="100" max="1000" step="50" value={form.budget} onChange={e => setForm({ ...form, budget: Number(e.target.value) })} />
-                    <div className="slider-ticks"><span>₹100</span><span>₹300</span><span>₹500</span><span>₹700</span><span>₹900</span><span>₹1000</span></div>
+                  <div className="step-stack">
+                    <span className="label-block">Max budget</span>
+                    <div className="slider-wrap">
+                      <span className="slider-bubble" style={{ left: `${sliderPct}%` }}>₹{form.budget}</span>
+                      <label htmlFor="wizard-budget" className="sr-only">Budget in rupees</label>
+                      <input id="wizard-budget" className="tg-range" type="range" min="100" max="1000" step="50" value={form.budget} onChange={e => setForm({ ...form, budget: Number(e.target.value) })} />
+                      <div className="slider-ticks-abs"><span>₹100</span><span className="t300">₹300</span><span className="t500">₹500</span><span className="t700">₹700</span><span className="t900">₹900</span><span>₹1000</span></div>
+                    </div>
                   </div>
                 )}
               </div>
 
               <div className="wizard-foot">
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div className="action-row">
                   {step > 1 && <button type="button" className="btn-ghost" onClick={() => setStep(s => s - 1)}>Back</button>}
                   <button type="button" className="btn-ghost" onClick={() => startSession()}>Create a demo profile</button>
                 </div>
@@ -737,8 +747,17 @@ function App() {
                   const rating = Number(r.rating ?? 0);
                   const rClass = rating >= 4 ? 'high' : rating >= 3 ? 'mid' : 'low';
                   const lead = r.dishes?.[0];
+                  const seen = new Set();
+                  const uniqueDishes = (r.dishes ?? []).filter(d => {
+                    const key = (d.name || d.dish_id).toLowerCase();
+                    if (seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                  }).slice(0, 2);
+                  const etaMin = lead?.eta_minutes ?? 25;
+                  const approxKm = Math.max(0.8, ((Math.max(4, etaMin - (lead?.prep_minutes ?? 14))) * 25) / 60).toFixed(1);
                   return (
-                    <article className="rest-card reveal" style={{ transitionDelay: `${(idx % 4) * 60}ms` }} key={r.id}>
+                    <article className="rest-card reveal" key={r.id}>
                       <div className="rest-media">
                         <img className="rest-photo" src={getFoodImage(lead?.name, r.cuisine)} alt={`${r.name} — ${r.cuisine}`} loading="lazy" />
                         {idx % 2 === 0 && <span className="offer-ribbon">50% OFF up to ₹100</span>}
@@ -751,14 +770,16 @@ function App() {
                         </div>
                         <div className="rest-sub">{r.cuisine} · {r.city}</div>
                         <div className="rest-meta">
-                          <span>⏱ {lead?.eta_minutes ?? 25} min</span>
+                          <span>⏱ {etaMin} min</span>
                           <span>·</span>
                           <span>₹{(lead?.price_inr ?? 200) * 2} for two</span>
+                          <span>·</span>
+                          <span>{approxKm} km</span>
                         </div>
                       </div>
-                      {r.dishes?.slice(0, 2).length > 0 && (
+                      {uniqueDishes.length > 0 && (
                         <div className="dish-strip">
-                          {r.dishes.slice(0, 2).map(d => {
+                          {uniqueDishes.map(d => {
                             const q = cartQtyMap.get(d.dish_id) || 0;
                             return (
                               <div className="dish-row" key={d.dish_id}>
@@ -792,7 +813,7 @@ function App() {
                 <div aria-hidden="true">🍽️</div>
                 <h3>{profile ? 'No kitchens match these filters' : 'Personalize to browse verified kitchens'}</h3>
                 <p>{profile ? 'Try clearing a filter or ask Genie for a smart alternative.' : 'Set your city, diet, and allergies in the 3-step card above.'}</p>
-                <button type="button" className="btn-primary" style={{ marginTop: 12 }} onClick={() => profile ? setFilters({ vegOnly: false, spicy: false, budget: false, openNow: true }) : startSession()}>
+                <button type="button" className="btn-primary mt-12" onClick={() => profile ? setFilters({ vegOnly: false, spicy: false, budget: false, openNow: true }) : startSession()}>
                   {profile ? 'Reset filters' : 'Quick start demo profile'}
                 </button>
               </div>
@@ -831,7 +852,7 @@ function App() {
               <button type="button" className="icon-close" aria-label="Close Genie chat" onClick={() => setChatOpen(false)}>×</button>
             </div>
             <div className="chat-scroll" aria-live="polite">
-              {messages.map((m, i) => (
+              {messages.filter(m => m.role === 'user' || m.text || m.results).map((m, i) => (
                 <div key={i} className={`chat-msg ${m.role}`}>
                   {m.role === 'assistant' && <span className="chat-mini-orb" aria-hidden="true">✦</span>}
                   <div className="chat-bubble">
@@ -842,17 +863,21 @@ function App() {
                         <div className="trace-chips">{m.toolSequence.map((t, k) => <span key={k}>{t}</span>)}</div>
                       </details>
                     )}
-                    {m.results?.restaurants?.length > 0 && (
-                      <div className="inline-dish-list">
-                        {m.results.restaurants.flatMap(r => (r.dishes || []).map(d => ({ ...d, cuisine: r.cuisine }))).slice(0, 3).map(d => (
-                          <div className="inline-dish" key={d.dish_id}>
-                            <div className="inline-dish-art"><img src={getFoodImage(d.name, d.cuisine)} alt={d.name} /></div>
-                            <div className="inline-dish-copy"><b>{d.name}</b><small>₹{d.price_inr} · {d.eta_minutes}m</small></div>
-                            <button type="button" className="btn-add" onClick={() => editCartQty(d.dish_id, (cartQtyMap.get(d.dish_id) || 0) + 1)}>ADD</button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    {m.results?.restaurants?.length > 0 && (() => {
+                      const allInline = m.results.restaurants.flatMap(r => (r.dishes || []).map(d => ({ ...d, cuisine: r.cuisine })));
+                      return (
+                        <div className="inline-dish-list">
+                          {allInline.slice(0, 3).map(d => (
+                            <div className="inline-dish" key={d.dish_id}>
+                              <div className="inline-dish-art"><img src={getFoodImage(d.name, d.cuisine)} alt={d.name} /></div>
+                              <div className="inline-dish-copy"><b>{d.name}</b><small>₹{d.price_inr} · {d.eta_minutes}m</small></div>
+                              <button type="button" className="btn-add" onClick={() => editCartQty(d.dish_id, (cartQtyMap.get(d.dish_id) || 0) + 1)}>ADD</button>
+                            </div>
+                          ))}
+                          {allInline.length > 3 && <p className="inline-count-note">Showing top 3 of {allInline.length} verified matches</p>}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               ))}
@@ -884,7 +909,7 @@ function App() {
               </button>
               <button className="chat-send" aria-label="Send message" disabled={busy || !text.trim() || voiceStatus === 'listening'}>↑</button>
             </form>
-            {voiceMessage && <small style={{ padding: '0 14px 10px', color: 'var(--text-secondary)', fontSize: 11 }}>{voiceMessage}</small>}
+            {voiceMessage && <small className="voice-hint">{voiceMessage}</small>}
           </aside>
         </>
       )}
@@ -913,9 +938,9 @@ function App() {
                   ))}
                 </div>
                 <div className="bill-box">
-                  <div className="bill-row" style={{ animationDelay: '0ms' }}><span>Item total</span><span>₹{cart.total_inr}</span></div>
-                  <div className="bill-row" style={{ animationDelay: '60ms' }}><span>Taxes &amp; delivery</span><span>₹0</span></div>
-                  <div className="bill-row grand" style={{ animationDelay: '120ms' }}><span>Grand total</span><span>₹{cart.total_inr}</span></div>
+                  <div className="bill-row r0"><span>Item total</span><span>₹{cart.total_inr}</span></div>
+                  <div className="bill-row r1"><span>Taxes &amp; delivery</span><span>₹0</span></div>
+                  <div className="bill-row grand r2"><span>Grand total</span><span>₹{cart.total_inr}</span></div>
                 </div>
                 <div className="cart-foot">
                   {preview && (
