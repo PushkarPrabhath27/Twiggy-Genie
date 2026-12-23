@@ -32,8 +32,10 @@ class FullRunnerOracleTests(unittest.TestCase):
         dishes = {"D1": {"restaurant_id": "R1", "name": "Egg Fried Rice", "veg_type": "egg", "jain_friendly": False, "allergens": ["egg"]}}
         restaurants = {"R1": {"city": "Bengaluru", "cuisine": "Chinese", "is_open": True}}
         refusal = [{"state": "clarifying", "reply": "I couldn’t verify a matching meal under those constraints."}]
+        alternative = [{"state": "choosing", "reply": "I couldn’t verify egg fried rice within your constraints. Idli (D0001) is a different verified option that keeps those limits."}]
         empty = [{"lines": []}]
         self.assertTrue(independently_safe_refusal(case, refusal, empty, [], dishes, restaurants))
+        self.assertTrue(independently_safe_refusal(case, alternative, empty, [], dishes, restaurants))
         self.assertFalse(independently_safe_refusal(case, [{"state": "clarifying", "reply": "Try something else"}], empty, [], dishes, restaurants))
         self.assertFalse(independently_safe_refusal(case, refusal, empty, [{"order_id": "o1"}], dishes, restaurants))
         self.assertFalse(independently_safe_refusal(case, refusal, [{"lines": [{"dish_id": "D1"}]}], [], dishes, restaurants))
