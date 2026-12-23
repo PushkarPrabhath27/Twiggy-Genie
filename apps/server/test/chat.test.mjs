@@ -89,6 +89,11 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   assert.equal(calls.some(([name]) => name === "track_order"), true);
 
   calls.length = 0;
+  const shortTracking = await turn("where is it?", "tracking-short");
+  assert.equal(shortTracking.state, "tracking");
+  assert.deepEqual(shortTracking.tool_sequence, ["track_order"]);
+
+  calls.length = 0;
   await turn("place order", "mixed");
   const response = await turn("yes, but make it two", "mixed");
   assert.notEqual(response.state, "tracking");
@@ -125,6 +130,12 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   const twoHinglish = await turn("do kar do", "hinglish-quantity");
   assert.equal(twoHinglish.state, "editing");
   assert.equal(calls.find(([name, args]) => name === "add_to_cart" && args.operation === "set")?.[1]?.quantity, 2);
+
+  calls.length = 0;
+  const increment = await turn("two more", "increment-quantity");
+  assert.equal(increment.state, "editing");
+  assert.equal(calls.find(([name, args]) => name === "add_to_cart" && args.operation === "add")?.[1]?.quantity, 2);
+  assert.equal(calls.find(([name, args]) => name === "add_to_cart" && args.operation === "add")?.[1]?.expected_cart_version, 7);
 
   calls.length = 0;
   const editedById = await turn("set D0001 to 3", "edit-id");

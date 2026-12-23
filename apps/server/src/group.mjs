@@ -32,6 +32,14 @@ export function createGroupService(pool, commerce) {
       if (!existing.rowCount) {
         const count = (await db.query("SELECT count(*)::int AS members FROM group_members WHERE group_id=$1", [group.id])).rows[0].members;
         if (count >= 8) throw fail("GROUP_FULL", "This group has reached its eight-person limit.");
+        const profile = (await db.query("SELECT * FROM profiles WHERE user_id=$1 FOR SHARE", [userId])).rows[0];
+        const accepted = (await db.query(`SELECT DISTINCT d.*,r.city,r.is_open,r.lat,r.lng FROM group_proposals q
+          JOIN dishes d ON d.id=q.dish_id JOIN restaurants r ON r.id=d.restaurant_id
+          WHERE q.group_id=$1 AND q.status='accepted'`, [group.id])).rows;
+        for (const item of accepted) {
+          const eta = item.prep_minutes + travelMinutes(haversineKm(item, profile));
+          if (!evaluateDish(profile, { ...item, eta_minutes: eta }, { city: item.city, is_open: item.is_open }, { city: item.city }).eligible) throw fail("GROUP_MEMBER_CONFLICT", "Your preferences do not permit this group cart.");
+        }
         await db.query("INSERT INTO group_members(group_id,user_id) VALUES($1,$2)", [group.id, userId]);
       }
       return { group_id: group.id, role: group.host_user_id === userId ? "host" : "member" };
@@ -48,9 +56,10 @@ export function createGroupService(pool, commerce) {
   async function get(userId, groupId) {
     const group = await memberGroup(pool, userId, groupId);
     const members = (await pool.query("SELECT count(*)::int AS n FROM group_members WHERE group_id=$1", [group.id])).rows[0].n;
-    const proposals = (await pool.query(`SELECT p.id,p.dish_id,d.name,p.quantity,p.status,p.created_at
+    const proposals = (await pool.query(`SELECT p.id,p.member_user_id,p.dish_id,d.name,p.quantity,p.quantity*d.price_inr AS subtotal_inr,p.status,p.created_at
       FROM group_proposals p JOIN dishes d ON d.id=p.dish_id WHERE p.group_id=$1 ORDER BY p.created_at,p.id`, [group.id])).rows;
-    return { group_id: group.id, role: group.host_user_id === userId ? "host" : "member", status: group.status, expires_at: group.expires_at, member_count: members, proposals };
+    return { group_id: group.id, role: group.host_user_id === userId ? "host" : "member", status: group.status, expires_at: group.expires_at, member_count: members,
+      proposals: proposals.map(({ member_user_id, ...proposal }) => ({ ...proposal, proposed_by_me: member_user_id === userId })) };
   }
 
   async function suggest(userId, groupId, { dish_id, quantity = 1 } = {}) {
@@ -60,11 +69,13 @@ export function createGroupService(pool, commerce) {
       if (group.status !== "open" || new Date(group.expires_at) <= new Date()) throw fail("GROUP_CLOSED", "This group is closed or expired.");
       const pending = (await db.query("SELECT count(*)::int AS n FROM group_proposals WHERE group_id=$1 AND member_user_id=$2 AND status='pending'", [group.id, userId])).rows[0].n;
       if (pending >= 20) throw fail("GROUP_PROPOSAL_LIMIT", "Review existing suggestions before adding more.");
-      const host = (await db.query("SELECT * FROM profiles WHERE user_id=$1", [group.host_user_id])).rows[0];
+      const members = (await db.query("SELECT p.* FROM group_members m JOIN profiles p ON p.user_id=m.user_id WHERE m.group_id=$1 ORDER BY m.user_id FOR SHARE OF p", [group.id])).rows;
       const item = (await db.query("SELECT d.*,r.city,r.is_open,r.lat,r.lng FROM dishes d JOIN restaurants r ON r.id=d.restaurant_id WHERE d.id=$1", [dish_id])).rows[0];
-      if (!host || !item) throw fail("GROUP_DISH_UNAVAILABLE", "This dish is unavailable for the host.");
-      const eta = item.prep_minutes + travelMinutes(haversineKm(item, host));
-      if (!evaluateDish(host, { ...item, eta_minutes: eta }, { city: item.city, is_open: item.is_open }, { city: host.city }).eligible) throw fail("GROUP_DISH_UNAVAILABLE", "This dish is unavailable for the host.");
+      if (!item || !members.length) throw fail("GROUP_DISH_UNAVAILABLE", "This dish is unavailable for the group.");
+      for (const member of members) {
+        const eta = item.prep_minutes + travelMinutes(haversineKm(item, member));
+        if (!evaluateDish(member, { ...item, eta_minutes: eta }, { city: item.city, is_open: item.is_open }, { city: item.city }).eligible) throw fail("GROUP_MEMBER_CONFLICT", "A participant's current preferences do not permit this dish.");
+      }
       const proposal = (await db.query("INSERT INTO group_proposals(group_id,member_user_id,dish_id,quantity) VALUES($1,$2,$3,$4) RETURNING id,dish_id,quantity,status", [group.id, userId, dish_id, quantity])).rows[0];
       return proposal;
     });
@@ -81,6 +92,7 @@ export function createGroupService(pool, commerce) {
       if (proposal.status !== "pending") throw fail("GROUP_PROPOSAL_USED", "This suggestion was already accepted.");
       const cart = await commerce.addToCart(hostId, { dish_id: proposal.dish_id, quantity: proposal.quantity }, db);
       await db.query("UPDATE group_proposals SET status='accepted',accepted_at=now() WHERE id=$1", [proposal.id]);
+      await commerce.groupSafety(hostId, cart.lines, db);
       return { proposal_id: proposal.id, status: "accepted", cart };
     });
   }

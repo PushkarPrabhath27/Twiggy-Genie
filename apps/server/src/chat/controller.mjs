@@ -184,6 +184,12 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         const changed = await call("add_to_cart", { dish_id: cart.lines[0].dish_id, operation: "set", quantity: 2, expected_cart_version: cart.cart_version });
         return { reply: `Set ${cart.lines[0].name} to two. ${summarizeCart(changed)}`, state: "editing", cart: changed };
       }
+      if (/^(?:please\s+)?two more[.!]?$/i.test(turn)) {
+        const cart = await call("view_cart");
+        if (cart.lines?.length !== 1) return { reply: "Which item should I add two more of?", state: "clarifying", cart };
+        const changed = await call("add_to_cart", { dish_id: cart.lines[0].dish_id, operation: "add", quantity: 2, expected_cart_version: cart.cart_version });
+        return { reply: `Added two more ${cart.lines[0].name}. ${summarizeCart(changed)}`, state: "editing", cart: changed };
+      }
 
       if (/^(?:please\s+)?(?:remove|delete|take out|make|set|change)\b/i.test(turn)) {
         const cart = await call("view_cart");
@@ -195,7 +201,7 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         }
       }
 
-      if (/\b(?:track|where|status|my orders)\b/i.test(turn) && /\border(?:s)?\b/i.test(turn)) {
+      if ((/\b(?:track|where|status|my orders)\b/i.test(turn) && /\border(?:s)?\b/i.test(turn)) || /^where is it[?]?$/i.test(turn)) {
         try {
           const tracked = await call("track_order", {});
           return { reply: `Your latest order ${tracked.order_id} is ${tracked.status}.`, state: "tracking", order: tracked };

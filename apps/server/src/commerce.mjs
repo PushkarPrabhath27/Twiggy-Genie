@@ -32,6 +32,25 @@ export function canonicalSnapshot(value) {
 export const snapshotFingerprint = (value) => createHash("sha256").update(JSON.stringify(canonicalSnapshot(value))).digest("hex");
 
 export function createCommerce(pool) {
+  async function lockHostGroups(userId, db) {
+    await db.query("SELECT id FROM group_sessions WHERE host_user_id=$1 AND status<>'completed' ORDER BY id FOR UPDATE", [userId]);
+  }
+
+  async function groupSafety(userId, lines, db) {
+    const { rows } = await db.query(`SELECT g.id AS group_id,g.status,
+      EXISTS (SELECT 1 FROM group_proposals q WHERE q.group_id=g.id AND q.status='accepted') AS has_accepted,
+      m.user_id,p.version,p.city,p.lat,p.lng,p.diet,p.allergens,p.budget_inr
+      FROM group_sessions g JOIN group_members m ON m.group_id=g.id
+      JOIN profiles p ON p.user_id=m.user_id
+      WHERE g.host_user_id=$1 AND (g.status='open' OR (g.status='closed' AND
+        EXISTS (SELECT 1 FROM group_proposals q WHERE q.group_id=g.id AND q.status='accepted')))
+      ORDER BY g.id,m.user_id FOR SHARE OF p`, [userId]);
+    for (const member of rows.filter((row) => row.has_accepted)) for (const line of lines) {
+      const eligible = evaluateDish(member, line, { city: line.city, is_open: line.is_open }, { city: line.city });
+      if (!eligible.eligible) throw error("GROUP_MEMBER_CONFLICT", "A participant's current preferences do not permit this group cart.");
+    }
+    return snapshotFingerprint(rows.map((row) => [row.group_id, row.status, row.has_accepted, row.user_id, row.version]));
+  }
   async function profile(userId, db = pool, lock = false) {
     const { rows } = await db.query(`SELECT * FROM profiles WHERE user_id=$1 ${lock ? "FOR UPDATE" : ""}`, [userId]);
     if (!rows[0]) throw error("UNAUTHORIZED", "Profile not found.");
@@ -144,6 +163,7 @@ export function createCommerce(pool) {
 
   async function addToCart(userId, args, existingDb) {
     const edit = async (db) => {
+      if (!existingDb) await lockHostGroups(userId, db);
       const userProfile = await profile(userId, db, true);
       const cart = await currentCart(userId, db, true);
       if (args.expected_cart_version !== undefined && args.expected_cart_version !== cart.version) throw error("CART_CHANGED", "Refresh the cart before editing.");
@@ -170,7 +190,9 @@ export function createCommerce(pool) {
         next.allergens = [...priorAllergens];
         await db.query("UPDATE carts SET request_constraints=$2,version=version+1,updated_at=now() WHERE id=$1", [cart.id, JSON.stringify(next)]);
         await db.query("UPDATE previews SET consumed_at=now() WHERE cart_id=$1 AND consumed_at IS NULL", [cart.id]);
-        return viewCart(userId, db);
+        const result = await viewCart(userId, db);
+        await groupSafety(userId, result.lines, db);
+        return result;
       }
       if (args.operation && !["add", "set", "remove"].includes(args.operation)) throw error("UNSUPPORTED_EDIT", "This cart operation is not available.");
       if (!args.dish_id) throw error("INVALID_DISH", "Dish ID is required.");
@@ -189,26 +211,30 @@ export function createCommerce(pool) {
       const proposed = current.filter((line) => line.dish_id !== dish.id);
       if (quantity > 0) proposed.push(candidate);
       const assessed = assessCart(userProfile, cart, proposed);
-      if (assessed.blockers.length) throw error(assessed.blockers[0], `Cart edit blocked: ${assessed.blockers.join(", ")}.`);
+      if (assessed.blockers.length && args.operation !== "remove") throw error(assessed.blockers[0], `Cart edit blocked: ${assessed.blockers.join(", ")}.`);
       await db.query("DELETE FROM cart_lines WHERE cart_id=$1 AND dish_id=$2", [cart.id, dish.id]);
       if (quantity > 0) await db.query("INSERT INTO cart_lines(cart_id,dish_id,quantity) VALUES($1,$2,$3)", [cart.id, dish.id, quantity]);
       await db.query("UPDATE carts SET version=version+1,updated_at=now() WHERE id=$1", [cart.id]);
       await db.query("UPDATE previews SET consumed_at=now() WHERE cart_id=$1 AND consumed_at IS NULL", [cart.id]);
-      return viewCart(userId, db);
+      const result = await viewCart(userId, db);
+      if (args.operation !== "remove") await groupSafety(userId, result.lines, db);
+      return result;
     };
     return existingDb ? edit(existingDb) : transaction(edit);
   }
 
   async function previewOrder(userId) {
     return transaction(async (db) => {
+      await lockHostGroups(userId, db);
       const userProfile = await profile(userId, db, true);
       const cart = await currentCart(userId, db, true);
       const quote = assessCart(userProfile, cart, await linesFor(cart.id, userProfile, db));
       if (!quote.lines.length) throw error("EMPTY_CART", "Add a dish before previewing.");
       if (quote.blockers.length) throw error(quote.blockers[0], "Cart needs changes before checkout.");
+      const groupFingerprint = await groupSafety(userId, quote.lines, db);
       await db.query("UPDATE previews SET consumed_at=now() WHERE cart_id=$1 AND consumed_at IS NULL", [cart.id]);
       const token = capability();
-      await db.query("INSERT INTO previews(id,user_id,cart_id,cart_version,snapshot,expires_at) VALUES(gen_random_uuid(),$1,$2,$3,$4,now()+interval '5 minutes')", [userId, cart.id, cart.version, JSON.stringify({ ...quote, token_hash: digest(token).toString("hex"), profile_version: userProfile.version })]);
+      await db.query("INSERT INTO previews(id,user_id,cart_id,cart_version,snapshot,expires_at) VALUES(gen_random_uuid(),$1,$2,$3,$4,now()+interval '5 minutes')", [userId, cart.id, cart.version, JSON.stringify({ ...quote, token_hash: digest(token).toString("hex"), profile_version: userProfile.version, group_fingerprint: groupFingerprint })]);
       return { ...quote, confirmation_id: token, expires_at: new Date(Date.now() + 300000).toISOString(), approval_stage: 1 };
     });
   }
@@ -218,6 +244,7 @@ export function createCommerce(pool) {
     if (idempotency_key !== undefined && (typeof idempotency_key !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(idempotency_key))) throw error("INVALID_CONSTRAINT", "Idempotency key must be 8–128 URL-safe characters.");
     return transaction(async (db) => {
       const hash = digest(confirmation_id).toString("hex");
+      await lockHostGroups(userId, db);
       const userProfile = await profile(userId, db, true);
       // The profile lock serializes same-user redemption and key lookup. Check
       // before creating a fresh active cart after a successful placement.
@@ -242,6 +269,8 @@ export function createCommerce(pool) {
       if (new Date(preview.expires_at).getTime() <= Date.now()) throw error("PREVIEW_EXPIRED", "Preview expired.");
       if (cart.id !== preview.cart_id || cart.version !== preview.cart_version || userProfile.version !== preview.snapshot.profile_version) throw error("CART_CHANGED", "Cart or profile changed. Preview again.");
       const current = assessCart(userProfile, cart, await linesFor(cart.id, userProfile, db));
+      const groupFingerprint = await groupSafety(userId, current.lines, db);
+      if (groupFingerprint !== preview.snapshot.group_fingerprint) throw error("CART_CHANGED", "Group membership or preferences changed. Preview again.");
       const displayed = { cart_version: preview.snapshot.cart_version, lines: preview.snapshot.lines, total_inr: preview.snapshot.total_inr, eta_minutes: preview.snapshot.eta_minutes, blockers: preview.snapshot.blockers };
       if (current.blockers.length || snapshotFingerprint(current) !== snapshotFingerprint(displayed)) throw error("CART_CHANGED", "Order facts changed. Preview again.");
       await db.query("UPDATE previews SET consumed_at=now() WHERE id=$1", [preview.id]);
@@ -254,6 +283,7 @@ export function createCommerce(pool) {
       for (const line of current.lines) await db.query("INSERT INTO order_lines(order_id,dish_id,dish_name,restaurant_id,quantity,unit_price_inr) VALUES($1,$2,$3,$4,$5,$6)", [order.id, line.dish_id, line.name, line.restaurant_id, line.quantity, line.price_inr]);
       await db.query("INSERT INTO order_events(order_id,sequence,status) VALUES($1,1,'PLACED')", [order.id]);
       await db.query("UPDATE carts SET status='ordered',version=version+1 WHERE id=$1", [cart.id]);
+      await db.query("UPDATE group_sessions SET status='completed' WHERE host_user_id=$1 AND status<>'completed' AND EXISTS (SELECT 1 FROM group_proposals q WHERE q.group_id=group_sessions.id AND q.status='accepted')", [userId]);
       return saveResult({ order_id: order.id, status: order.status, total_inr: order.total_inr });
     });
   }
@@ -285,5 +315,5 @@ export function createCommerce(pool) {
     });
   }
 
-  return { profile, viewCart, searchRestaurants, getMenu, addToCart, previewOrder, placeOrder, trackOrder, listOrders, cancelOrder };
+  return { profile, viewCart, searchRestaurants, getMenu, addToCart, previewOrder, placeOrder, trackOrder, listOrders, cancelOrder, groupSafety };
 }
