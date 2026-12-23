@@ -31,11 +31,16 @@ test('voice transcript stays editable until explicit send', async ({ page }) => 
   await expect(page.getByRole('button', { name: 'Send message' })).toBeDisabled();
   await page.evaluate(() => {
     const deliver = window.__recognition.onresult;
-    deliver({ results: [[{ transcript: 'add D2114' }]] });
-    deliver({ results: [[{ transcript: 'add D2114' }]] });
+    deliver({ results: [[{ transcript: 'add' }]] });
+    deliver({ results: [[{ transcript: 'add' }]] });
+    deliver({ results: [[{ transcript: 'add' }], [{ transcript: 'D2114' }]] });
+    window.__recognition.onerror?.({ error: 'no-speech' });
+    window.__recognition.onend?.();
   });
+  await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
   const prompt = page.getByRole('textbox', { name: 'Tell Genie what you’d like' });
   await expect(prompt).toHaveValue('add D2114');
+  await page.getByRole('button', { name: 'Stop recording' }).click();
   await expect(page.getByText('Voice text is ready. Review and edit it before sending.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send message' })).toBeEnabled();
   await expect(page.locator('.message.user')).toHaveCount(0);

@@ -329,6 +329,10 @@ function App() {
   const [speechMuted, setSpeechMuted] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const recognitionRef = useRef(null);
+  const voiceUserStoppedRef = useRef(false);
+  const voiceBaseTextRef = useRef('');
+  const voiceFinalRef = useRef('');
+  const voiceErrorRef = useRef(false);
   const cartTriggerRef = useRef(null);
   const cartCloseRef = useRef(null);
   const cartPanelRef = useRef(null);
@@ -340,14 +344,19 @@ function App() {
   }, []);
 
   function stopSpeech() { window.speechSynthesis?.cancel(); setSpeaking(false); }
+  function stopVoiceSession(message = 'Recording stopped. Review the text before sending.') {
+    voiceUserStoppedRef.current = true;
+    const active = recognitionRef.current;
+    recognitionRef.current = null;
+    try { active?.stop(); } catch { /* Already stopped. */ }
+    setVoiceStatus('review');
+    setVoiceMessage(message);
+  }
+
   function speakSummary() {
     if (!speechSupported || speechMuted) return;
     if (speaking) { stopSpeech(); return; }
-    if (voiceStatus === 'listening') {
-      recognitionRef.current?.stop();
-      setVoiceStatus('review');
-      setVoiceMessage('Recording stopped. Review the text before sending.');
-    }
+    if (voiceStatus === 'listening') stopVoiceSession();
     const latest = [...messages].reverse().find(message => message.role === 'assistant' && message.text)?.text;
     if (!latest) return;
     stopSpeech();
@@ -360,60 +369,92 @@ function App() {
   }
 
   useEffect(() => {
-    if (cartOpen && voiceStatus === 'listening') {
-      recognitionRef.current?.stop();
-      setVoiceStatus('review');
-      setVoiceMessage('Recording stopped. Review the text before sending.');
-    }
+    if (cartOpen && voiceStatus === 'listening') stopVoiceSession();
   }, [cartOpen, voiceStatus]);
 
   function toggleVoice() {
     if (voiceStatus === 'listening') {
-      recognitionRef.current?.stop();
-      setVoiceStatus('review');
-      setVoiceMessage('Recording stopped. Review the text before sending.');
+      stopVoiceSession('Voice text is ready. Review and edit it before sending.');
       return;
     }
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) return;
     stopSpeech();
-    recognitionRef.current?.abort();
+    voiceUserStoppedRef.current = true;
+    const previous = recognitionRef.current;
+    recognitionRef.current = null;
+    try { previous?.abort(); } catch { /* Already stopped. */ }
+
     const recognition = new Recognition();
     recognitionRef.current = recognition;
+    voiceUserStoppedRef.current = false;
+    voiceErrorRef.current = false;
+    voiceBaseTextRef.current = text.trim();
+    voiceFinalRef.current = '';
     recognition.lang = 'en-IN';
     recognition.continuous = true;
-    recognition.interimResults = false;
+    recognition.interimResults = true;
     recognition.maxAlternatives = 1;
-    let acceptedResult = false;
+
+    let lastSessionText = '';
     recognition.onresult = event => {
-      if (acceptedResult || recognitionRef.current !== recognition) return;
-      const spoken = Array.from(event.results).map(result => result[0]?.transcript || '').join(' ').trim();
-      acceptedResult = true;
-      if (spoken) setText(current => current.trim() ? `${current.trim()} ${spoken}` : spoken);
-      setVoiceStatus('review');
-      setVoiceMessage(spoken ? 'Voice text is ready. Review and edit it before sending.' : 'No words were captured. Try again or type your request.');
-      try { recognition.stop(); } catch { /* Already stopped. */ }
+      if (recognitionRef.current !== recognition) return;
+      const finals = [];
+      const interims = [];
+      for (let i = 0; i < event.results.length; i += 1) {
+        const result = event.results[i];
+        const piece = (result?.[0]?.transcript || '').trim();
+        if (!piece) continue;
+        if (result.isFinal === false) interims.push(piece);
+        else finals.push(piece);
+      }
+      const finalText = finals.join(' ').trim();
+      const interimText = interims.join(' ').trim();
+      const sessionText = [finalText, interimText].filter(Boolean).join(' ').trim();
+      if (!sessionText || sessionText === lastSessionText) return;
+      lastSessionText = sessionText;
+      if (finalText) voiceFinalRef.current = finalText;
+      const combined = [voiceBaseTextRef.current, sessionText].filter(Boolean).join(' ').trim();
+      setText(combined);
+      setVoiceMessage('Listening… keep speaking, or tap Stop recording when done.');
     };
     recognition.onerror = event => {
       if (recognitionRef.current !== recognition || event.error === 'aborted') return;
-      setVoiceStatus('error');
       const code = event.error;
+      if (code === 'no-speech') return; // Keep listening across pauses until user stops.
+      voiceErrorRef.current = true;
+      setVoiceStatus('error');
       if (code === 'not-allowed' || code === 'service-not-allowed') setVoiceMessage('Microphone access was denied. Allow it in your browser or type your request.');
-      else if (code === 'no-speech') setVoiceMessage('No speech detected. Speak clearly and try again, or type your request.');
       else if (code === 'audio-capture') setVoiceMessage('No microphone was found. Connect one or type your request.');
       else if (code === 'network') setVoiceMessage('Voice service is unavailable in this browser (network error). Try Chrome or Edge, or type your request.');
       else setVoiceMessage(`Voice input stopped (${code || 'unknown'}). Please try again or type your request.`);
     };
     recognition.onend = () => {
       if (recognitionRef.current !== recognition) return;
-      setVoiceStatus(current => current === 'listening' ? 'idle' : current);
-      setVoiceMessage(current => current.startsWith('Listening.') ? 'No words were captured. Try again or type your request.' : current);
+      if (!voiceUserStoppedRef.current && !voiceErrorRef.current) {
+        // Carry over finalized text across browser auto-restart boundaries.
+        voiceBaseTextRef.current = [voiceBaseTextRef.current, voiceFinalRef.current].filter(Boolean).join(' ').trim();
+        voiceFinalRef.current = '';
+        lastSessionText = '';
+        try {
+          recognition.start();
+          return;
+        } catch {
+          // Fall through to review state if the browser refuses restart.
+        }
+      }
+      recognitionRef.current = null;
+      if (!voiceErrorRef.current) {
+        setVoiceStatus('review');
+        setVoiceMessage(voiceBaseTextRef.current || text.trim() ? 'Voice text is ready. Review and edit it before sending.' : 'No words were captured. Try again or type your request.');
+      }
     };
     try {
       recognition.start();
       setVoiceStatus('listening');
-      setVoiceMessage('Listening. Tap Stop recording when you are done.');
+      setVoiceMessage('Listening… keep speaking, or tap Stop recording when done.');
     } catch {
+      recognitionRef.current = null;
       setVoiceStatus('error');
       setVoiceMessage('Voice input could not start. Please type your request.');
     }
