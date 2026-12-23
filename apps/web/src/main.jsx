@@ -1,141 +1,28 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import './tokens.css';
 import './style.css';
 
 const API = import.meta.env.VITE_API_URL || '';
-const ORDER_STEPS = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'];
-const VIZ_BAR_COUNT = 22;
-
-const CATEGORIES = [
-  { label: 'Spicy & Bold', sub: 'Under ₹300', badge: 'c1', glyph: '🔥', prompt: 'Spicy veg under ₹300, no peanuts, 30 min' },
-  { label: 'Jain Friendly', sub: 'Pure verified', badge: 'c2', glyph: '🌿', prompt: 'Something Jain' },
-  { label: 'Quick Bites', sub: 'Fast ETA', badge: 'c3', glyph: '⚡', prompt: 'Show me quick meals' },
-  { label: 'Biryani', sub: 'Classic feasts', badge: 'c4', glyph: '🍛', prompt: 'chicken biryani for two' },
-  { label: 'Sweet Treats', sub: 'Desserts', badge: 'c5', glyph: '🍮', prompt: 'a dessert under 150' },
-  { label: 'Gluten Free', sub: 'Safe filtered', badge: 'c6', glyph: '✓', prompt: 'jain food, gluten free' },
+const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'];
+const CUISINES = ['Biryani', 'Dosa', 'South Indian', 'North Indian', 'Chinese', 'Desserts', 'Spicy'];
+const DIET_OPTIONS = [
+  { id: 'veg', label: 'Vegetarian' },
+  { id: 'nonveg', label: 'Non-veg' },
+  { id: 'jain', label: 'Jain' },
+  { id: 'eggetarian', label: 'Eggetarian' },
+  { id: 'vegan', label: 'Vegan' },
 ];
-
-const Icon = {
-  Logo: () => (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 11h16" />
-      <path d="M6 11a6 6 0 0 1 12 0" />
-      <path d="M12 5V3" />
-      <path d="M7 15h10l-1 4H8l-1-4Z" />
-    </svg>
-  ),
-  Pin: () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
-      <circle cx="12" cy="10" r="3" />
-    </svg>
-  ),
-  ChevronDown: () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  ),
-  Mic: () => (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-      <line x1="12" x2="12" y1="19" y2="22" />
-    </svg>
-  ),
-  Stop: () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <rect x="6" y="6" width="12" height="12" rx="2.5" />
-    </svg>
-  ),
-  Send: () => (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 19V5" />
-      <path d="m5 12 7-7 7 7" />
-    </svg>
-  ),
-  Bag: () => (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
-      <path d="M3 6h18" />
-      <path d="M16 10a4 4 0 0 1-8 0" />
-    </svg>
-  ),
-};
-
-function DietMark({ type }) {
-  const kind = type === 'egg' ? 'egg' : type === 'nonveg' ? 'nonveg' : 'veg';
-  const label = type === 'egg' ? 'Contains egg' : type === 'nonveg' ? 'Non-vegetarian' : 'Vegetarian';
-  return <span className={`diet-mark ${kind}`} title={label} aria-label={label}><i /></span>;
-}
-
-function SpicePips({ level }) {
-  if (!Number.isInteger(level)) return <span>Spice —</span>;
-  return (
-    <span className="spice-pips" aria-label={`Spice ${level} of 5`}>
-      {[1, 2, 3, 4, 5].map(n => <i key={n} className={n <= level ? 'on' : ''} />)}
-      <span>{level}/5</span>
-    </span>
-  );
-}
-
-function ToolTraceRail({ sequence, count }) {
-  if (!Array.isArray(sequence) || !sequence.length) return null;
-  const total = Number.isInteger(count) ? count : sequence.length;
-  return (
-    <details className="trace-rail">
-      <summary>
-        <span className="trace-dot" aria-hidden="true" />
-        <span>Verified via {total} MCP {total === 1 ? 'call' : 'calls'} · {sequence[0].replaceAll('_', ' ')}</span>
-      </summary>
-      <div className="trace-steps">
-        {sequence.map((tool, index) => <span className="trace-step" key={`${tool}-${index}`}>{tool}</span>)}
-      </div>
-    </details>
-  );
-}
-
-function OrderStepper({ status }) {
-  const cancelled = status === 'CANCELLED';
-  const activeIndex = ORDER_STEPS.indexOf(status);
-  return (
-    <div className="status-stepper" aria-label={`Order status: ${status}`}>
-      {ORDER_STEPS.map((step, index) => (
-        <span
-          key={step}
-          className={`status-step ${cancelled ? 'cancelled' : index <= activeIndex ? 'done' : ''}`}
-          title={step.replaceAll('_', ' ')}
-        />
-      ))}
-    </div>
-  );
-}
-
-/** ChatGPT/Gemini-style live audio visualizer shown while recording. */
-function VoiceVisualizer({ transcript, levels, seconds }) {
-  const mins = Math.floor(seconds / 60);
-  const secs = String(seconds % 60).padStart(2, '0');
-  const hasRealLevels = Array.isArray(levels) && levels.some(v => v > 0.05);
-  return (
-    <div className="voice-visualizer" aria-live="polite">
-      <div className="viz-top">
-        <span className="viz-live"><i className="viz-rec-dot" aria-hidden="true" />Listening live…</span>
-        <span className="viz-timer">{mins}:{secs}</span>
-      </div>
-      <div className="viz-bars" aria-hidden="true">
-        {Array.from({ length: VIZ_BAR_COUNT }).map((_, i) => {
-          const h = hasRealLevels ? Math.round(8 + (levels[i] ?? 0) * 38) : undefined;
-          const style = hasRealLevels
-            ? { height: `${h}px`, animation: 'none' }
-            : { height: `${14 + ((i * 11) % 28)}px`, animationDelay: `${(i % 7) * 0.11}s` };
-          return <span className="viz-bar" key={i} style={style} />;
-        })}
-      </div>
-      <p className="viz-transcript">
-        {transcript ? transcript : <em>Speak naturally — I’ll keep listening until you tap Stop.</em>}
-      </p>
-    </div>
-  );
-}
+const ALLERGY_OPTIONS = ['peanut', 'dairy', 'gluten', 'shellfish', 'soy'];
+const GRADIENTS = [
+  'linear-gradient(135deg, #7c2d12, #f97316)',
+  'linear-gradient(135deg, #1e1b4b, #7c3aed)',
+  'linear-gradient(135deg, #064e3b, #0d9488)',
+  'linear-gradient(135deg, #4c1d95, #06b6d4)',
+  'linear-gradient(135deg, #78350f, #d97706)',
+  'linear-gradient(135deg, #881337, #e11d48)',
+];
+const FOOD_EMOJI = ['🍛', '🥘', '🍜', '🥟', '🫓', '🍲', '🍮', '🌶️'];
 
 async function readChatStream(response, onEvent) {
   if (!response.body) throw new Error('Streaming is unavailable in this browser.');
@@ -156,98 +43,31 @@ async function readChatStream(response, onEvent) {
   }
 }
 
-function MatchFacts({ dish }) {
-  const facts = dish.match_evidence;
-  return (
-    <div className="why-fit">
-      <b>Why this fits</b>
-      <span>{facts ? `${facts.city} · ${facts.restaurant_open ? 'Open' : 'Closed'} · ${facts.requested_diet}` : 'Verified catalogue result'} · {dish.prep_minutes}m prep + {dish.eta_minutes - dish.prep_minutes}m travel</span>
-      <span>{facts?.requested_exclusions?.length ? `Excluded: ${facts.requested_exclusions.join(', ')} · ` : ''}{dish.allergens?.length ? `Lists: ${dish.allergens.join(', ')}` : 'No listed allergens'} · Cross-contact unknown</span>
-    </div>
-  );
+function useCountUp(target, duration = 800) {
+  const [value, setValue] = useState(0);
+  const started = useRef(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || started.current) return;
+      started.current = true;
+      const start = performance.now();
+      const tick = now => {
+        const p = Math.min(1, (now - start) / duration);
+        setValue(Math.round(target * (1 - Math.pow(1 - p, 3))));
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }, { threshold: 0.15 });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [target, duration]);
+  return [ref, value];
 }
 
-function ResultCards({ results, onAdd, adding }) {
-  const restaurants = results?.restaurants;
-  if (!Array.isArray(restaurants)) return null;
-  const dishes = restaurants.flatMap(restaurant => (restaurant.dishes || []).map(dish => ({ restaurant, dish })));
-  if (!dishes.length) {
-    return (
-      <div className="no-match">
-        <b>No verified match yet.</b>
-        <span>Nothing was added to your cart. You can loosen a time or price limit, or search another way.</span>
-      </div>
-    );
-  }
-  return (
-    <div className="result-list" aria-label="Matching meals">
-      {dishes.slice(0, 3).map(({ restaurant, dish }, index) => {
-        const id = dish.dish_id || dish.id;
-        const tag = index === 0 ? 'Top Pick' : dish.jain_friendly ? 'Jain Safe' : dish.spice_level >= 4 ? 'Spicy' : 'Verified';
-        return (
-          <article className="result-card" key={id}>
-            <div className={`dish-banner t${index % 3}`}>
-              <div className="dish-banner-top">
-                <span className="dish-tag">{tag}</span>
-                <span className="dish-rating-pill">★ {dish.rating ?? restaurant.rating ?? '—'}</span>
-              </div>
-              <div className="dish-banner-bottom">
-                <span className="dish-eta-pill">{dish.eta_minutes} min</span>
-                <span className="dish-price-float">₹{dish.price_inr}</span>
-              </div>
-            </div>
-            <div className="dish-body">
-              <div className="result-rest">
-                <DietMark type={dish.veg_type} />
-                <span className="eyebrow">{restaurant.name} · {restaurant.id}</span>
-              </div>
-              <h3>{dish.name}</h3>
-              <div className="result-facts">
-                <span>{dish.veg_type === 'veg' ? 'Vegetarian' : dish.veg_type}{dish.jain_friendly ? ' · Jain' : ''}</span>
-                <SpicePips level={dish.spice_level} />
-              </div>
-              <MatchFacts dish={dish} />
-              <button className="add-result" disabled={adding === id} onClick={() => onAdd(dish)}>
-                {adding === id ? 'Adding…' : `Add · ₹${dish.price_inr}`}
-                <span>{id}</span>
-              </button>
-            </div>
-          </article>
-        );
-      })}
-    </div>
-  );
-}
-
-function ProfileEditor({ profile, onSave, onClose, inert }) {
-  const [fields, setFields] = useState({
-    city: profile.city,
-    diet: profile.diet,
-    allergens: (profile.allergens || []).join(', '),
-    budget: profile.budget_inr == null ? '' : String(profile.budget_inr),
-  });
-  return (
-    <form className="profile-editor" inert={inert} onSubmit={event => { event.preventDefault(); onSave(fields); }}>
-      <div className="profile-editor-title">
-        <div>
-          <span className="eyebrow">Preferences</span>
-          <h2>Update delivery & safety</h2>
-        </div>
-        <button type="button" onClick={onClose} aria-label="Close profile editor">×</button>
-      </div>
-      <div className="fields">
-        <label>City<select value={fields.city} onChange={event => setFields({ ...fields, city: event.target.value })}>{['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'].map(city => <option key={city}>{city}</option>)}</select></label>
-        <label>Diet<select value={fields.diet} onChange={event => setFields({ ...fields, diet: event.target.value })}>{['veg', 'jain', 'eggetarian', 'nonveg'].map(diet => <option key={diet} value={diet}>{diet[0].toUpperCase() + diet.slice(1)}</option>)}</select></label>
-        <label>Excluded allergens<input value={fields.allergens} onChange={event => setFields({ ...fields, allergens: event.target.value })} /></label>
-        <label>Budget in ₹<input inputMode="numeric" value={fields.budget} onChange={event => setFields({ ...fields, budget: event.target.value })} /></label>
-      </div>
-      <p>Changing these details invalidates any open order preview. Delivery uses an approximate city location.</p>
-      <button className="start">Save preferences</button>
-    </form>
-  );
-}
-
-function GroupPanel({ api, onCartChanged, inert }) {
+function GroupPanel({ api, onCartChanged }) {
   const [group, setGroup] = useState(null);
   const [invite, setInvite] = useState('');
   const [showInvite, setShowInvite] = useState(false);
@@ -259,91 +79,69 @@ function GroupPanel({ api, onCartChanged, inert }) {
   const [notice, setNotice] = useState('');
   async function run(action) {
     setBusy(true); setError(''); setNotice('');
-    try { await action(); }
-    catch (cause) { setError(cause.message); }
-    finally { setBusy(false); }
+    try { await action(); } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   async function load(id) { setGroup(await api(`/api/groups/${id}`)); }
   return (
-    <details className="group-panel" inert={inert}>
+    <details className="group-panel">
       <summary>
-        <div className="group-summary-copy">
-          Order together
-          <span>Invite friends to suggest dishes</span>
-        </div>
-        <span className="group-chevron"><Icon.ChevronDown /></span>
+        <div>Order together<span>Invite friends to suggest dishes</span></div>
+        <span aria-hidden="true">⌄</span>
       </summary>
       <div className="group-body">
         {!group ? (
           <div className="group-entry">
-            <p>Each person joins with their own demo profile. Only the host can add suggestions to their cart and approve checkout.</p>
-            <button type="button" disabled={busy} onClick={() => run(async () => { const created = await api('/api/groups', { method: 'POST', body: JSON.stringify({}) }); setInvite(created.invite_code); setShowInvite(false); await onCartChanged(); await load(created.group_id); })}>Start a group</button>
-            <form onSubmit={event => { event.preventDefault(); run(async () => { const joined = await api('/api/groups/join', { method: 'POST', body: JSON.stringify({ invite_code: joinCode.trim() }) }); setInvite(''); setJoinCode(''); await onCartChanged(); await load(joined.group_id); }); }}>
+            <p className="muted-note" style={{ margin: 0 }}>Each person joins with their own demo profile. Only the host can add suggestions to their cart and approve checkout.</p>
+            <button type="button" disabled={busy} onClick={() => run(async () => { const c = await api('/api/groups', { method: 'POST', body: JSON.stringify({}) }); setInvite(c.invite_code); setShowInvite(false); await onCartChanged(); await load(c.group_id); })}>Start a group</button>
+            <form onSubmit={e => { e.preventDefault(); run(async () => { const j = await api('/api/groups/join', { method: 'POST', body: JSON.stringify({ invite_code: joinCode.trim() }) }); setInvite(''); setJoinCode(''); await onCartChanged(); await load(j.group_id); }); }}>
               <label htmlFor="group-invite-input">Have an invite code?</label>
               <div>
-                <input id="group-invite-input" value={joinCode} onChange={event => setJoinCode(event.target.value)} autoComplete="off" placeholder="Paste a private invite code" />
+                <input id="group-invite-input" value={joinCode} onChange={e => setJoinCode(e.target.value)} autoComplete="off" placeholder="Paste a private invite code" />
                 <button disabled={busy || !joinCode.trim()}>Join</button>
               </div>
             </form>
           </div>
         ) : (
-          <div className="group-active">
-            <div className="group-meta">
-              <strong>{group.role === 'host' ? 'Your group' : 'Joined group'}</strong>
-              <span>{group.member_count} member{group.member_count === 1 ? '' : 's'} · {group.status}</span>
-            </div>
+          <div className="group-entry">
+            <div><strong>{group.role === 'host' ? 'Your group' : 'Joined group'}</strong> · <span style={{ color: 'var(--text-secondary)' }}>{group.member_count} member{group.member_count === 1 ? '' : 's'} · {group.status}</span></div>
             {group.role === 'host' && invite && group.status === 'open' && (
-              <div className="group-invite">
-                <button type="button" onClick={() => setShowInvite(value => !value)} aria-expanded={showInvite}>{showInvite ? 'Hide invite code' : 'Show invite code'}</button>
-                {showInvite && (
-                  <div>
-                    <label htmlFor="group-invite-code">Private invite code</label>
-                    <input id="group-invite-code" readOnly value={invite} onFocus={event => event.target.select()} />
-                    <small>Share this code privately. It expires with the group.</small>
-                  </div>
-                )}
+              <div>
+                <button type="button" onClick={() => setShowInvite(v => !v)} aria-expanded={showInvite}>{showInvite ? 'Hide invite code' : 'Show invite code'}</button>
+                {showInvite && <div style={{ marginTop: 8 }}><label htmlFor="group-invite-code">Private invite code</label><input id="group-invite-code" readOnly value={invite} onFocus={e => e.target.select()} style={{ width: '100%', marginTop: 4 }} /></div>}
               </div>
             )}
             {group.status === 'open' && (
-              <form className="group-suggest" onSubmit={event => { event.preventDefault(); run(async () => { await api(`/api/groups/${group.group_id}/proposals`, { method: 'POST', body: JSON.stringify({ dish_id: dishId.trim().toUpperCase(), quantity: Number(quantity) }) }); await onCartChanged(); setDishId(''); setQuantity(1); setNotice('Suggestion sent. The host must accept it before it reaches their cart.'); await load(group.group_id); }); }}>
+              <form className="group-suggest" onSubmit={e => { e.preventDefault(); run(async () => { await api(`/api/groups/${group.group_id}/proposals`, { method: 'POST', body: JSON.stringify({ dish_id: dishId.trim().toUpperCase(), quantity: Number(quantity) }) }); await onCartChanged(); setDishId(''); setQuantity(1); setNotice('Suggestion sent. The host must accept it before it reaches their cart.'); await load(group.group_id); }); }}>
                 <label htmlFor="group-dish">Suggest a dish by its catalogue ID</label>
                 <div>
-                  <input id="group-dish" value={dishId} onChange={event => setDishId(event.target.value)} placeholder="D0001" pattern="[dD][0-9]{4}" required />
+                  <input id="group-dish" value={dishId} onChange={e => setDishId(e.target.value)} placeholder="D0001" pattern="[dD][0-9]{4}" required style={{ width: 110 }} />
                   <label htmlFor="group-quantity">Qty</label>
-                  <input id="group-quantity" type="number" min="1" max="10" value={quantity} onChange={event => setQuantity(event.target.value)} required />
+                  <input id="group-quantity" type="number" min="1" max="10" value={quantity} onChange={e => setQuantity(e.target.value)} required style={{ width: 64 }} />
                   <button disabled={busy}>Suggest</button>
                 </div>
-                <small>Find a dish ID on a meal card. Each participant’s diet and allergen rules apply; the host’s budget governs checkout.</small>
               </form>
             )}
             <div className="group-proposals">
               <b>Suggestions</b>
               {group.proposals?.length ? (
-                <ul>
-                  {group.proposals.map(proposal => (
-                    <li key={proposal.id}>
-                      <span>
-                        <strong>{proposal.name} · {proposal.dish_id}</strong>
-                        <small>Qty {proposal.quantity}{proposal.subtotal_inr != null ? ` · ₹${proposal.subtotal_inr}` : ''} · {proposal.status}{proposal.proposed_by_me === true ? ' · Your suggestion' : ''}</small>
-                      </span>
-                      {group.role === 'host' && group.status === 'open' && proposal.status === 'pending' && (
-                        <button disabled={busy} onClick={() => run(async () => { await api(`/api/groups/${group.group_id}/proposals/${proposal.id}/accept`, { method: 'POST', body: JSON.stringify({}) }); await onCartChanged(); await load(group.group_id); setNotice('Suggestion added to your cart. Review it before checkout.'); })}>Add to my cart</button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              ) : <p>No suggestions yet.</p>}
+                <ul>{group.proposals.map(p => (
+                  <li key={p.id}>
+                    <span><strong>{p.name} · {p.dish_id}</strong><br /><small>Qty {p.quantity}{p.subtotal_inr != null ? ` · ₹${p.subtotal_inr}` : ''} · {p.status}{p.proposed_by_me ? ' · Your suggestion' : ''}</small></span>
+                    {group.role === 'host' && group.status === 'open' && p.status === 'pending' && (
+                      <button disabled={busy} onClick={() => run(async () => { await api(`/api/groups/${group.group_id}/proposals/${p.id}/accept`, { method: 'POST', body: JSON.stringify({}) }); await onCartChanged(); await load(group.group_id); setNotice('Suggestion added to your cart. Review it before checkout.'); })}>Add to my cart</button>
+                    )}
+                  </li>
+                ))}</ul>
+              ) : <p className="muted-note">No suggestions yet.</p>}
             </div>
-            <div className="group-actions">
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button disabled={busy} onClick={() => run(() => load(group.group_id))}>Refresh suggestions</button>
-              {group.role === 'host' && group.status === 'open' && (
-                <button disabled={busy} onClick={() => run(async () => { await api(`/api/groups/${group.group_id}/close`, { method: 'POST', body: JSON.stringify({}) }); setInvite(''); await onCartChanged(); await load(group.group_id); })}>Stop new suggestions</button>
-              )}
+              {group.role === 'host' && group.status === 'open' && <button disabled={busy} onClick={() => run(async () => { await api(`/api/groups/${group.group_id}/close`, { method: 'POST', body: JSON.stringify({}) }); setInvite(''); await onCartChanged(); await load(group.group_id); })}>Stop new suggestions</button>}
             </div>
-            {group.status === 'closed' && group.role === 'host' && <p>Accepted dishes remain in your cart. Review them before checkout.</p>}
+            {group.status === 'closed' && group.role === 'host' && <p className="muted-note">Accepted dishes remain in your cart. Review them before checkout.</p>}
           </div>
         )}
-        {error && <p role="alert" className="error">{error}</p>}
+        {error && <p role="alert" className="err-text">{error}</p>}
         {notice && <p role="status" className="group-notice">{notice}</p>}
       </div>
     </details>
@@ -356,19 +154,38 @@ function App() {
   const [cart, setCart] = useState(null);
   const [preview, setPreview] = useState(null);
   const [order, setOrder] = useState(null);
-  const [form, setForm] = useState({ city: 'Bengaluru', diet: 'veg', allergens: 'peanut', budget: '500' });
+  const [showConfirm, setShowConfirm] = useState(false);
+
+  const [form, setForm] = useState({ city: 'Bengaluru', diet: 'veg', allergens: ['peanut'], budget: 500 });
+  const [step, setStep] = useState(1);
+  const [cityOpen, setCityOpen] = useState(false);
+  const [cityIndex, setCityIndex] = useState(0);
+  const [stepError, setStepError] = useState('');
+  const [saveState, setSaveState] = useState('idle'); // idle | saving | saved
+  const [showWizard, setShowWizard] = useState(true);
+
+  const [scrolled, setScrolled] = useState(false);
+  const [parallaxY, setParallaxY] = useState(0);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCuisine, setSelectedCuisine] = useState('');
+  const [sortBy, setSortBy] = useState('popularity');
+  const [filters, setFilters] = useState({ vegOnly: false, spicy: false, budget: false, openNow: true });
+  const [restaurants, setRestaurants] = useState([]);
+  const [loadingList, setLoadingList] = useState(false);
+
+  const [chatOpen, setChatOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [badgeBounce, setBadgeBounce] = useState(false);
+  const [toast, setToast] = useState('');
+  const [adding, setAdding] = useState('');
+
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState([{ role: 'assistant', text: 'Namaste! Tell me what sounds good. I’ll check the menu against your preferences and show you why it fits.' }]);
-  const [error, setError] = useState('');
-  const [adding, setAdding] = useState('');
-  const [editingProfile, setEditingProfile] = useState(false);
-  const [cartOpen, setCartOpen] = useState(false);
+
   const [voiceSupported, setVoiceSupported] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState('idle');
   const [voiceMessage, setVoiceMessage] = useState('');
-  const [voiceSeconds, setVoiceSeconds] = useState(0);
-  const [vizLevels, setVizLevels] = useState([]);
   const [speechSupported, setSpeechSupported] = useState(false);
   const [speechMuted, setSpeechMuted] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -378,99 +195,96 @@ function App() {
   const voiceBaseTextRef = useRef('');
   const voiceFinalRef = useRef('');
   const voiceErrorRef = useRef(false);
-  const audioCtxRef = useRef(null);
-  const mediaStreamRef = useRef(null);
-  const rafRef = useRef(null);
-  const cartTriggerRef = useRef(null);
   const cartCloseRef = useRef(null);
+  const cartTriggerRef = useRef(null);
   const cartPanelRef = useRef(null);
+  const wizardRef = useRef(null);
+  const prevCartCount = useRef(0);
 
-  function stopVisualizerAudio() {
-    if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
-    mediaStreamRef.current?.getTracks().forEach(track => track.stop());
-    mediaStreamRef.current = null;
-    if (audioCtxRef.current) { audioCtxRef.current.close().catch(() => {}); audioCtxRef.current = null; }
-    setVizLevels([]);
+  const [statRef, restCount] = useCountUp(120, 800);
+  const [, dishCount] = useCountUp(3000, 800);
+
+  function showToast(msg) {
+    setToast(msg);
   }
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(''), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
-  async function startVisualizerAudio() {
-    if (!navigator.mediaDevices?.getUserMedia || !(window.AudioContext || window.webkitAudioContext)) return;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (voiceUserStoppedRef.current) { stream.getTracks().forEach(t => t.stop()); return; }
-      mediaStreamRef.current = stream;
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      const ctx = new AudioCtx();
-      audioCtxRef.current = ctx;
-      const source = ctx.createMediaStreamSource(stream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 64;
-      source.connect(analyser);
-      const bins = new Uint8Array(analyser.frequencyBinCount);
-      const tick = () => {
-        if (!audioCtxRef.current) return;
-        analyser.getByteFrequencyData(bins);
-        const next = Array.from({ length: VIZ_BAR_COUNT }, (_, i) => {
-          const idx = Math.floor((i / VIZ_BAR_COUNT) * bins.length);
-          return bins[idx] / 255;
-        });
-        setVizLevels(next);
-        rafRef.current = requestAnimationFrame(tick);
-      };
-      rafRef.current = requestAnimationFrame(tick);
-    } catch {
-      /* Gracefully fall back to CSS equalizer animation. */
+  // Scroll glass header + subtle hero parallax
+  useEffect(() => {
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        const y = window.scrollY;
+        setScrolled(y > 40);
+        setParallaxY(Math.min(y * 0.3, 180));
+        raf = 0;
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { window.removeEventListener('scroll', onScroll); if (raf) cancelAnimationFrame(raf); };
+  }, []);
+
+  // Scroll reveals
+  useEffect(() => {
+    const els = document.querySelectorAll('.reveal');
+    const obs = new IntersectionObserver(entries => {
+      entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.add('in'); obs.unobserve(entry.target); } });
+    }, { threshold: 0.15 });
+    els.forEach(el => obs.observe(el));
+    return () => obs.disconnect();
+  }, [restaurants.length, showWizard]);
+
+  // Cart badge bounce
+  const cartCount = cart?.lines?.reduce((s, l) => s + (l.quantity || 1), 0) || 0;
+  useEffect(() => {
+    if (cartCount > prevCartCount.current) {
+      setBadgeBounce(true);
+      const t = setTimeout(() => setBadgeBounce(false), 320);
+      prevCartCount.current = cartCount;
+      return () => clearTimeout(t);
     }
-  }
+    prevCartCount.current = cartCount;
+  }, [cartCount]);
 
+  // Voice & Speech support
   useEffect(() => {
     setVoiceSupported(Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
     setSpeechSupported(Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance));
     return () => {
       voiceUserStoppedRef.current = true;
       recognitionRef.current?.abort();
-      recognitionRef.current = null;
-      stopVisualizerAudio();
       window.speechSynthesis?.cancel();
     };
   }, []);
-
-  useEffect(() => {
-    if (voiceStatus !== 'listening') { setVoiceSeconds(0); return; }
-    const timer = setInterval(() => setVoiceSeconds(s => s + 1), 1000);
-    return () => clearInterval(timer);
-  }, [voiceStatus]);
 
   function stopSpeech() { window.speechSynthesis?.cancel(); setSpeaking(false); }
   function stopVoiceSession(message = 'Recording stopped. Review the text before sending.') {
     voiceUserStoppedRef.current = true;
     const active = recognitionRef.current;
     recognitionRef.current = null;
-    try { active?.stop(); } catch { /* Already stopped. */ }
-    stopVisualizerAudio();
+    try { active?.stop(); } catch { /* ignore */ }
     setVoiceStatus('review');
     setVoiceMessage(message);
   }
-
   function speakSummary() {
     if (!speechSupported || speechMuted) return;
     if (speaking) { stopSpeech(); return; }
     if (voiceStatus === 'listening') stopVoiceSession();
-    const latest = [...messages].reverse().find(message => message.role === 'assistant' && message.text)?.text;
+    const latest = [...messages].reverse().find(m => m.role === 'assistant' && m.text)?.text;
     if (!latest) return;
     stopSpeech();
-    const utterance = new window.SpeechSynthesisUtterance(latest.slice(0, 350));
-    utterance.lang = 'en-IN';
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
-    try { window.speechSynthesis.speak(utterance); setSpeaking(true); }
-    catch { setSpeaking(false); setVoiceMessage('Spoken summary could not start. The text reply is available above.'); }
+    const u = new window.SpeechSynthesisUtterance(latest.slice(0, 350));
+    u.lang = 'en-IN';
+    u.onend = () => setSpeaking(false);
+    u.onerror = () => setSpeaking(false);
+    try { window.speechSynthesis.speak(u); setSpeaking(true); }
+    catch { setSpeaking(false); }
   }
-
-  useEffect(() => {
-    if (cartOpen && voiceStatus === 'listening') stopVoiceSession();
-  }, [cartOpen, voiceStatus]);
-
   function toggleVoice() {
     if (voiceStatus === 'listening') {
       stopVoiceSession('Voice text is ready. Review and edit it before sending.');
@@ -480,10 +294,9 @@ function App() {
     if (!Recognition) return;
     stopSpeech();
     voiceUserStoppedRef.current = true;
-    const previous = recognitionRef.current;
+    const prev = recognitionRef.current;
     recognitionRef.current = null;
-    try { previous?.abort(); } catch { /* Already stopped. */ }
-    stopVisualizerAudio();
+    try { prev?.abort(); } catch { /* ignore */ }
 
     const recognition = new Recognition();
     recognitionRef.current = recognition;
@@ -499,36 +312,32 @@ function App() {
     let lastSessionText = '';
     recognition.onresult = event => {
       if (recognitionRef.current !== recognition) return;
-      const finals = [];
-      const interims = [];
+      const finals = [], interims = [];
       for (let i = 0; i < event.results.length; i += 1) {
-        const result = event.results[i];
-        const piece = (result?.[0]?.transcript || '').trim();
+        const res = event.results[i];
+        const piece = (res?.[0]?.transcript || '').trim();
         if (!piece) continue;
-        if (result.isFinal === false) interims.push(piece);
+        if (res.isFinal === false) interims.push(piece);
         else finals.push(piece);
       }
-      const finalText = finals.join(' ').trim();
-      const interimText = interims.join(' ').trim();
-      const sessionText = [finalText, interimText].filter(Boolean).join(' ').trim();
-      if (!sessionText || sessionText === lastSessionText) return;
-      lastSessionText = sessionText;
-      if (finalText) voiceFinalRef.current = finalText;
-      const combined = [voiceBaseTextRef.current, sessionText].filter(Boolean).join(' ').trim();
-      setText(combined);
+      const f = finals.join(' ').trim();
+      const s = [f, interims.join(' ').trim()].filter(Boolean).join(' ').trim();
+      if (!s || s === lastSessionText) return;
+      lastSessionText = s;
+      if (f) voiceFinalRef.current = f;
+      setText([voiceBaseTextRef.current, s].filter(Boolean).join(' ').trim());
       setVoiceMessage('Listening… keep speaking, or tap Stop recording when done.');
     };
     recognition.onerror = event => {
       if (recognitionRef.current !== recognition || event.error === 'aborted') return;
-      const code = event.error;
-      if (code === 'no-speech') return;
+      if (event.error === 'no-speech') return;
       voiceErrorRef.current = true;
-      stopVisualizerAudio();
       setVoiceStatus('error');
-      if (code === 'not-allowed' || code === 'service-not-allowed') setVoiceMessage('Microphone access was denied. Allow it in your browser or type your request.');
-      else if (code === 'audio-capture') setVoiceMessage('No microphone was found. Connect one or type your request.');
-      else if (code === 'network') setVoiceMessage('Voice service is unavailable in this browser (network error). Try Chrome or Edge, or type your request.');
-      else setVoiceMessage(`Voice input stopped (${code || 'unknown'}). Please try again or type your request.`);
+      const c = event.error;
+      if (c === 'not-allowed' || c === 'service-not-allowed') setVoiceMessage('Microphone access was denied. Allow it in your browser or type your request.');
+      else if (c === 'audio-capture') setVoiceMessage('No microphone was found. Connect one or type your request.');
+      else if (c === 'network') setVoiceMessage('Voice service is unavailable in this browser (network error). Try Chrome or Edge, or type your request.');
+      else setVoiceMessage(`Voice input stopped (${c || 'unknown'}). Please try again or type your request.`);
     };
     recognition.onend = () => {
       if (recognitionRef.current !== recognition) return;
@@ -536,15 +345,9 @@ function App() {
         voiceBaseTextRef.current = [voiceBaseTextRef.current, voiceFinalRef.current].filter(Boolean).join(' ').trim();
         voiceFinalRef.current = '';
         lastSessionText = '';
-        try {
-          recognition.start();
-          return;
-        } catch {
-          // Fall through if browser blocks restart.
-        }
+        try { recognition.start(); return; } catch { /* fall through */ }
       }
       recognitionRef.current = null;
-      stopVisualizerAudio();
       if (!voiceErrorRef.current) {
         setVoiceStatus('review');
         setVoiceMessage(voiceBaseTextRef.current || text.trim() ? 'Voice text is ready. Review and edit it before sending.' : 'No words were captured. Try again or type your request.');
@@ -554,326 +357,617 @@ function App() {
       recognition.start();
       setVoiceStatus('listening');
       setVoiceMessage('Listening… keep speaking, or tap Stop recording when done.');
-      startVisualizerAudio();
+      if (!chatOpen) setChatOpen(true);
     } catch {
       recognitionRef.current = null;
-      stopVisualizerAudio();
       setVoiceStatus('error');
       setVoiceMessage('Voice input could not start. Please type your request.');
     }
   }
 
+  // Accessible mobile cart dialog handling
+  useEffect(() => {
+    if (cartOpen && voiceStatus === 'listening') stopVoiceSession();
+  }, [cartOpen, voiceStatus]);
   useEffect(() => {
     const media = window.matchMedia('(max-width: 760px)');
     const closeAtDesktop = () => { if (!media.matches) setCartOpen(false); };
     media.addEventListener('change', closeAtDesktop);
     return () => media.removeEventListener('change', closeAtDesktop);
   }, []);
-
   useEffect(() => {
     if (!cartOpen) return;
     const mobile = window.matchMedia('(max-width: 760px)').matches;
     if (mobile) cartCloseRef.current?.focus();
-    const closeOnEscape = event => {
-      if (event.key === 'Escape') setCartOpen(false);
-      if (mobile && event.key === 'Tab') {
-        const focusable = [...cartPanelRef.current.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled])')];
-        const first = focusable[0], last = focusable.at(-1);
-        if (!first) return;
-        if (event.shiftKey && (document.activeElement === first || !cartPanelRef.current.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
-        else if (!event.shiftKey && (document.activeElement === last || !cartPanelRef.current.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
-      }
+    const onKey = e => {
+      if (e.key === 'Escape') setCartOpen(false);
     };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => { window.removeEventListener('keydown', closeOnEscape); if (mobile) cartTriggerRef.current?.focus(); };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); if (mobile) cartTriggerRef.current?.focus(); };
   }, [cartOpen]);
 
+  // Live order polling
   useEffect(() => {
     if (!token || !order?.order_id || ['DELIVERED', 'CANCELLED'].includes(order.status)) return;
-    const orderId = order.order_id;
     const timer = setInterval(async () => {
       try {
-        const response = await fetch(`${API}/api/orders/${orderId}`, { headers: { Authorization: `Bearer ${token}` } });
-        if (!response.ok) return;
-        const current = await response.json();
-        setOrder(previous => previous?.order_id === orderId ? current : previous);
-      } catch { /* Keep the last known state. */ }
+        const res = await fetch(`${API}/api/orders/${order.order_id}`, { headers: { Authorization: `Bearer ${token}` } });
+        if (res.ok) setOrder(await res.json());
+      } catch { /* ignore */ }
     }, 2500);
     return () => clearInterval(timer);
   }, [token, order?.order_id, order?.status]);
 
   async function api(path, init = {}) {
-    const response = await fetch(`${API}${path}`, { ...init, headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init.headers } });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.message || `${path} failed (${response.status})`);
+    const res = await fetch(`${API}${path}`, {
+      ...init,
+      headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init.headers },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || `${path} failed (${res.status})`);
     return data;
   }
 
-  async function startSession(event) {
-    event.preventDefault(); setError(''); setBusy(true);
+  async function loadRestaurants(tok = token, query = selectedCuisine || searchQuery) {
+    if (!tok) return;
+    setLoadingList(true);
     try {
-      const created = await fetch(`${API}/api/eval/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ diet: form.diet, allergens: form.allergens.split(',').map(x => x.trim()).filter(Boolean), city: form.city, ...(form.budget.trim() ? { budget: Number(form.budget) } : {}) }) });
+      const qs = new URLSearchParams();
+      if (query) qs.set('query', query);
+      if (filters.vegOnly) qs.set('veg', 'veg');
+      if (filters.spicy) qs.set('min_spice_level', '3');
+      if (filters.budget) qs.set('max_price', '300');
+      const data = await api(`/api/restaurants?${qs.toString()}`, { headers: { Authorization: `Bearer ${tok}` } });
+      setRestaurants(Array.isArray(data.restaurants) ? data.restaurants : []);
+    } catch { /* graceful */ } finally { setLoadingList(false); }
+  }
+
+  useEffect(() => {
+    if (token) loadRestaurants(token, selectedCuisine || searchQuery);
+  }, [token, selectedCuisine, filters.vegOnly, filters.spicy, filters.budget]);
+
+  const displayedRestaurants = useMemo(() => {
+    const list = [...restaurants];
+    if (sortBy === 'rating') list.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+    else if (sortBy === 'eta') list.sort((a, b) => (a.dishes?.[0]?.eta_minutes ?? 99) - (b.dishes?.[0]?.eta_minutes ?? 99));
+    else if (sortBy === 'cost_asc') list.sort((a, b) => (a.dishes?.[0]?.price_inr ?? 9999) - (b.dishes?.[0]?.price_inr ?? 9999));
+    else if (sortBy === 'cost_desc') list.sort((a, b) => (b.dishes?.[0]?.price_inr ?? 0) - (a.dishes?.[0]?.price_inr ?? 0));
+    return filters.openNow ? list.filter(r => r.is_open !== false) : list;
+  }, [restaurants, sortBy, filters.openNow]);
+
+  async function startSession(override = form) {
+    setSaveState('saving'); setStepError('');
+    try {
+      const diet = override.diet === 'vegan' ? 'veg' : override.diet;
+      const allergens = override.diet === 'vegan'
+        ? [...new Set([...override.allergens, 'dairy', 'egg'])]
+        : override.allergens;
+      const created = await fetch(`${API}/api/eval/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ city: override.city, diet, allergens, budget: Number(override.budget) }),
+      });
       const data = await created.json();
-      if (!created.ok || !data.token) throw new Error(data.message || `Profile could not be created (${created.status})`);
+      if (!created.ok || !data.token) throw new Error(data.message || 'Could not create profile.');
       setToken(data.token);
       const headers = { Authorization: `Bearer ${data.token}` };
       const [p, c] = await Promise.all([fetch(`${API}/api/profile`, { headers }), fetch(`${API}/api/cart`, { headers })]);
-      if (!p.ok || !c.ok) throw new Error('Profile was created, but the session could not load. Please create a fresh profile.');
-      setProfile(await p.json()); setCart(await c.json());
-    } catch (e) { setError(e.message.includes('Failed to fetch') ? 'Can’t reach Twiggy Genie yet. Start the API and try again.' : e.message); }
-    finally { setBusy(false); }
+      setProfile(await p.json());
+      setCart(await c.json());
+      setSaveState('saved');
+      setTimeout(() => { setShowWizard(false); setSaveState('idle'); }, 650);
+    } catch (e) {
+      setSaveState('idle');
+      showToast(e.message.includes('Failed to fetch') ? 'Can’t reach Twiggy Genie API.' : e.message);
+    }
   }
 
-  async function refreshCart() { const next = await api('/api/cart'); setCart(next); setPreview(null); }
-  async function saveProfile(fields) {
-    setError('');
-    if (fields.budget.trim() && !/^\d+$/.test(fields.budget.trim())) { setError('Enter a whole-number budget.'); return; }
-    try {
-      const updated = await api('/api/profile', { method: 'PATCH', body: JSON.stringify({ city: fields.city, diet: fields.diet, allergens: fields.allergens.split(',').map(item => item.trim()).filter(Boolean), budget_inr: fields.budget.trim() ? Number(fields.budget) : null }) });
-      setProfile(updated); setEditingProfile(false); await refreshCart();
-      setMessages(messages => [...messages, { role: 'assistant', text: 'Preferences updated. I’ll check the new details before another checkout.' }]);
-    } catch (cause) { setError(cause.message); }
+  async function refreshCart() {
+    if (!token) return;
+    const next = await api('/api/cart');
+    setCart(next);
+    setPreview(null);
   }
 
-  async function addDish(dish) {
-    const dishId = dish.dish_id || dish.id;
-    setAdding(dishId); setError('');
+  async function editCartQty(dishId, quantity) {
+    if (!token) { wizardRef.current?.scrollIntoView({ behavior: 'smooth' }); showToast('Personalize your city & diet first.'); return; }
+    setAdding(dishId);
     try {
-      const next = await api('/api/cart', { method: 'POST', body: JSON.stringify({ dish_id: dishId, quantity: 1, expected_cart_version: cart?.cart_version }) });
-      setCart(next); setPreview(null); setCartOpen(window.matchMedia('(max-width: 760px)').matches);
-    } catch (e) { setError(`${e.message} Your current cart was kept.`); }
+      const next = await api('/api/cart', {
+        method: 'POST',
+        body: JSON.stringify({ dish_id: dishId, operation: quantity <= 0 ? 'remove' : 'set', quantity: Math.max(0, quantity), expected_cart_version: cart?.cart_version }),
+      });
+      setCart(next); setPreview(null);
+    } catch (e) { showToast(`${e.message} Your cart was kept.`); }
     finally { setAdding(''); }
   }
 
-  async function send(value = text) {
-    const input = value.trim(); if (!input || busy || voiceStatus === 'listening') return;
+  async function sendChat(value = text) {
+    const input = value.trim();
+    if (!input || busy || voiceStatus === 'listening') return;
     stopSpeech();
-    setMessages(m => [...m, { role: 'user', text: input }]); setText(''); setError(''); setBusy(true);
+    if (!chatOpen) setChatOpen(true);
+    setMessages(m => [...m, { role: 'user', text: input }]);
+    setText(''); setBusy(true);
     let messageId;
     try {
-      if (!token) throw new Error('Create a demo profile before starting a conversation.');
+      if (!token) throw new Error('Create a demo profile first to chat with Genie.');
       messageId = crypto.randomUUID();
       setMessages(m => [...m, { id: messageId, role: 'assistant', text: '' }]);
-      const response = await fetch(`${API}/api/chat/stream`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ text: input, turn_id: crypto.randomUUID() }) });
-      if (!response.ok) throw new Error(`Genie is unavailable (${response.status}). Your cart has not changed.`);
+      const res = await fetch(`${API}/api/chat/stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ text: input, turn_id: crypto.randomUUID() }),
+      });
+      if (!res.ok) throw new Error(`Genie is unavailable (${res.status}).`);
       let data;
-      await readChatStream(response, (event, payload) => {
+      await readChatStream(res, (event, payload) => {
         if (event === 'delta') setMessages(m => m.map(item => item.id === messageId ? { ...item, text: item.text + payload.text } : item));
         if (event === 'result') {
           data = payload;
-          setMessages(m => m.map(item => item.id === messageId ? {
-            ...item,
-            text: payload.reply ?? 'I checked the request.',
-            evidence: payload.evidence,
-            action: payload.action,
-            results: payload.results,
-            toolSequence: payload.tool_sequence,
-            toolCalls: payload.tool_calls,
-          } : item));
+          setMessages(m => m.map(item => item.id === messageId ? { ...item, text: payload.reply ?? 'Checked.', results: payload.results, toolSequence: payload.tool_sequence, toolCalls: payload.tool_calls } : item));
         }
-        if (event === 'error') throw new Error(payload.message || 'Genie could not complete this request.');
+        if (event === 'error') throw new Error(payload.message || 'Could not complete request.');
       });
-      if (!data) throw new Error('Genie stopped before completing the reply.');
-      if (data.cart) { setCart(data.cart); setPreview(null); if (data.cart.lines?.length) setCartOpen(window.matchMedia('(max-width: 760px)').matches); }
-      if (data.preview?.confirmation_id) setPreview(data.preview);
-      if (data.order) { setOrder(data.order); await refreshCart(); }
-      else if (!data.cart) await refreshCart();
+      if (data?.cart) { setCart(data.cart); setPreview(null); }
+      if (data?.preview?.confirmation_id) setPreview(data.preview);
+      if (data?.order) { setOrder(data.order); setShowConfirm(true); await refreshCart(); }
+      else if (data && !data.cart) await refreshCart();
     } catch (e) {
       if (messageId) setMessages(m => m.filter(item => item.id !== messageId));
-      setError(e.message.includes('Failed to fetch') ? 'Can’t reach Twiggy Genie yet. Check that the local API is running, then try again.' : e.message);
+      showToast(e.message);
     } finally { setBusy(false); }
   }
 
+  const cartQtyMap = useMemo(() => new Map((cart?.lines ?? []).map(l => [l.dish_id, l.quantity])), [cart]);
+  const filteredCities = CITIES.filter(c => c.toLowerCase().includes(form.city.toLowerCase()));
+  const sliderPct = ((form.budget - 100) / 900) * 100;
+
   return (
-    <main className="shell">
-      <header inert={cartOpen || undefined}>
-        <div className="brand">
-          <span className="mark"><Icon.Logo /></span>
-          <span>
-            <b>twiggy genie</b>
-            <small>verified Indian food ordering</small>
-          </span>
-        </div>
-        {profile && (
-          <button className="location" aria-label="Edit delivery location" onClick={() => setEditingProfile(open => !open)}>
-            <span className="location-pin"><Icon.Pin /></span>
-            <span>{profile.city || form.city}</span>
-            <span className="location-diet">{profile.diet}</span>
-            <span className="location-caret"><Icon.ChevronDown /></span>
+    <div>
+      {toast && <div className="tg-toast" role="alert">{toast}</div>}
+
+      <header className={`tg-header ${scrolled ? 'scrolled' : ''}`}>
+        <div className="tg-header-inner">
+          <a href="#top" className="tg-logo">
+            <span>twiggy</span>{' '}
+            <span className="grad-text">genie</span>
+            <span className="tg-logo-badge" title="Verified" aria-label="Verified">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+            </span>
+          </a>
+
+          <button type="button" className={`tg-loc-pill ${!profile ? 'shimmer' : ''}`} onClick={() => { setShowWizard(true); setStep(1); wizardRef.current?.scrollIntoView({ behavior: 'smooth' }); }} aria-label="Edit delivery location">
+            <span className="tg-loc-pin" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg>
+            </span>
+            <span>{profile ? profile.city : 'Detecting your city…'}</span>
           </button>
-        )}
-        <button className="profile" aria-label={profile ? 'Edit profile' : 'Guest'} aria-expanded={profile ? editingProfile : undefined} disabled={!profile} onClick={() => setEditingProfile(open => !open)}>
-          {profile ? 'P' : '·'}
-        </button>
+
+          <div className="tg-header-actions">
+            <button type="button" className="btn-ghost" onClick={() => { setShowWizard(true); wizardRef.current?.scrollIntoView({ behavior: 'smooth' }); }}>
+              {profile ? 'Profile' : 'Sign in'}
+            </button>
+            <button ref={cartTriggerRef} type="button" className="btn-cart" aria-controls="mobile-cart-panel" aria-expanded={cartOpen} onClick={() => setCartOpen(true)}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6" /></svg>
+              <span>Cart</span>
+              <span className={`cart-badge ${badgeBounce ? 'bounce' : ''}`}>{cartCount}</span>
+            </button>
+          </div>
+        </div>
       </header>
 
-      <section className="hero-band" inert={cartOpen || undefined}>
-        <div className="hero-inner">
-          <span className="hero-pill"><i className="hero-pill-dot" aria-hidden="true" />120 Restaurants · 3,000 Verified Dishes · Live MCP</span>
-          <h1>Cravings, <em>verified & delivered.</em></h1>
-          <p>Order in English, Hinglish, or live voice. Every dish is checked against your diet, allergies, spice preference, and budget before checkout.</p>
-          <div className="category-strip" aria-label="Quick categories">
-            {CATEGORIES.map(cat => (
-              <button type="button" className="cat-tile" key={cat.label} onClick={() => send(cat.prompt)}>
-                <span className={`cat-badge ${cat.badge}`} aria-hidden="true">{cat.glyph}</span>
-                <span>{cat.label}</span>
-                <small>{cat.sub}</small>
-              </button>
-            ))}
+      <main id="top">
+        <section className="tg-hero">
+          <div className="tg-blobs" style={{ transform: `translateY(${parallaxY}px)` }} aria-hidden="true">
+            <span className="tg-blob b1" />
+            <span className="tg-blob b2" />
+            <span className="tg-blob b3" />
           </div>
-        </div>
-      </section>
+          <div className="tg-hero-vignette" aria-hidden="true" />
+          <div className="tg-hero-inner">
+            <span className="tg-eyebrow"><span className="grad-text">✦ AI-verified Indian food ordering</span></span>
+            <h1 className="tg-hero-title">
+              <span className="w" style={{ animationDelay: '0ms' }}>Cravings,</span>
+              <span className="w w-verified" style={{ animationDelay: '60ms' }}>verified</span>
+              <span className="w" style={{ animationDelay: '120ms' }}>&amp;</span>
+              <span className="w" style={{ animationDelay: '180ms' }}>delivered.</span>
+            </h1>
+            <p className="tg-hero-sub">Order in English, Hinglish, or live voice. Every dish is checked against your diet, allergies, spice preference, and budget before checkout.</p>
 
-      {profile && editingProfile && <ProfileEditor profile={profile} onSave={saveProfile} onClose={() => setEditingProfile(false)} inert={cartOpen || undefined} />}
-
-      {!profile && (
-        <form className="onboarding" inert={cartOpen || undefined} onSubmit={startSession}>
-          <span className="eyebrow">Personalize your search</span>
-          <h2>A few details, then we’ll find your meal.</h2>
-          <div className="fields">
-            <label>City<select value={form.city} onChange={e => setForm({ ...form, city: e.target.value })}>{['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'].map(c => <option key={c}>{c}</option>)}</select></label>
-            <label>Diet<select value={form.diet} onChange={e => setForm({ ...form, diet: e.target.value })}>{['veg', 'jain', 'eggetarian', 'nonveg'].map(c => <option key={c} value={c}>{c[0].toUpperCase() + c.slice(1)}</option>)}</select></label>
-            <label>Allergies <small>(comma separated; blank = none)</small><input value={form.allergens} onChange={e => setForm({ ...form, allergens: e.target.value })} /></label>
-            <label>Budget <small>(₹)</small><input inputMode="numeric" value={form.budget} onChange={e => setForm({ ...form, budget: e.target.value })} /></label>
-          </div>
-          <button className="start" disabled={busy}>Create a demo profile</button>
-          <small>Simulated ordering only. No payment or delivery.</small>
-        </form>
-      )}
-
-      {profile && <GroupPanel api={api} onCartChanged={refreshCart} inert={cartOpen || undefined} />}
-
-      <div className="layout">
-        <section className="conversation" inert={cartOpen || undefined} aria-label="Genie conversation">
-          <div className="messages" aria-live="polite">
-            {messages.map((m, i) => (
-              <article key={i} className={`message ${m.role}`}>
-                {m.role === 'assistant' && <span className="avatar">t</span>}
-                <div className="message-body">
-                  <div className="bubble">{m.text}</div>
-                  {m.toolSequence?.length > 0 && <ToolTraceRail sequence={m.toolSequence} count={m.toolCalls} />}
-                  {m.evidence && <div className="evidence"><b>Why this fits</b><span>{m.evidence}</span></div>}
-                  {m.results && <ResultCards results={m.results} onAdd={addDish} adding={adding} />}
-                </div>
-              </article>
-            ))}
-            {busy && <div className="thinking"><span className="thinking-bar" aria-hidden="true" /><span>Checking verified menus…</span></div>}
-          </div>
-
-          <div className="composer-dock">
-            {voiceStatus === 'listening' && <VoiceVisualizer transcript={text} levels={vizLevels} seconds={voiceSeconds} />}
-
-            <div className="speech-controls">
-              <button type="button" aria-label={speaking ? 'Stop spoken summary' : 'Speak latest reply'} disabled={!speechSupported || speechMuted || busy} onClick={speakSummary}>
-                {speaking ? 'Stop speaking' : 'Read reply aloud'}
-              </button>
-              <button type="button" aria-label={speechMuted ? 'Unmute spoken summaries' : 'Mute spoken summaries'} aria-pressed={speechMuted} disabled={!speechSupported} onClick={() => { stopSpeech(); setSpeechMuted(value => !value); }}>
-                {speechMuted ? 'Unmute' : 'Mute'}
-              </button>
-              {!speechSupported && <small>Spoken summaries unavailable in this browser.</small>}
-            </div>
-
-            {error && <p role="alert" className="error">{error}</p>}
-
-            <form className="composer" onSubmit={e => { e.preventDefault(); send(); }}>
-              <label className="sr-only" htmlFor="prompt">Tell Genie what you’d like</label>
-              <input id="prompt" value={text} onChange={e => setText(e.target.value)} placeholder="Ask in English, Hinglish, or tap the mic…" />
-              <button
-                type="button"
-                className={`voice-button ${voiceStatus === 'listening' ? 'recording' : ''}`}
-                aria-label={voiceSupported ? voiceStatus === 'listening' ? 'Stop recording' : 'Start voice input' : 'Voice input unavailable in this browser'}
-                aria-pressed={voiceStatus === 'listening'}
-                disabled={!voiceSupported || busy}
-                onClick={toggleVoice}
-              >
-                {voiceStatus === 'listening' ? <Icon.Stop /> : <Icon.Mic />}
-              </button>
-              <button aria-label="Send message" disabled={busy || !text.trim() || voiceStatus === 'listening'}>
-                <Icon.Send />
+            <form className="tg-search-bar" onSubmit={e => { e.preventDefault(); if (token) { loadRestaurants(token, searchQuery); document.getElementById('listings')?.scrollIntoView({ behavior: 'smooth' }); } else { wizardRef.current?.scrollIntoView({ behavior: 'smooth' }); } }}>
+              <span className="tg-search-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+              </span>
+              <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Try 'spicy paneer tikka under ₹250'…" aria-label="Search dishes or restaurants" />
+              <button type="button" className="tg-mic-pill" aria-label="Start voice search" onClick={toggleVoice}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" x2="12" y1="19" y2="22" /></svg>
               </button>
             </form>
-            {voiceMessage && <p className="voice-status" role="status">{voiceMessage}</p>}
-            <p className="footnote">Simulated ordering · no payments or deliveries</p>
+
+            <div className="tg-cuisines" role="list" aria-label="Popular cuisines">
+              {CUISINES.map(c => (
+                <button key={c} type="button" className={`cuisine-chip ${selectedCuisine === c ? 'active' : ''}`} onClick={() => setSelectedCuisine(prev => prev === c ? '' : c)}>
+                  {c}
+                </button>
+              ))}
+            </div>
+
+            <div className="tg-stats" ref={statRef}>
+              <span><strong>{restCount}</strong> Restaurants</span>
+              <span className="tg-stats-sep">·</span>
+              <span><strong>{dishCount.toLocaleString()}</strong> Verified Dishes</span>
+              <span className="tg-stats-sep">·</span>
+              <span><strong className="grad-text">Live MCP</strong></span>
+            </div>
           </div>
         </section>
 
-        <button ref={cartTriggerRef} inert={cartOpen || undefined} className="mobile-cart-trigger" aria-controls="mobile-cart-panel" aria-expanded={cartOpen} onClick={() => setCartOpen(true)}>
-          <span>View order · {cart?.lines?.length || 0} item{cart?.lines?.length === 1 ? '' : 's'}</span>
-          <strong className="tabular">{cart?.lines?.length ? `₹${cart.total_inr}` : 'Open'}</strong>
-        </button>
+        {(showWizard || !profile) && (
+          <section className="tg-section container" ref={wizardRef} aria-label="Personalization">
+            <div className="wizard-card">
+              <span className="eyebrow grad-text">Personalize your search</span>
+              <h2>A few details, then we’ll find your meal.</h2>
 
-        {cartOpen && <button className="cart-backdrop" aria-label="Close order summary" onClick={() => setCartOpen(false)} />}
+              <div className="wizard-steps" aria-label={`Step ${step} of 3`}>
+                <span className={`wizard-step-dot ${step === 1 ? 'active' : step > 1 ? 'done' : ''}`}><i>1</i>City</span>
+                <span className="wizard-track"><span className="wizard-fill" style={{ width: step >= 2 ? '100%' : '0%' }} /></span>
+                <span className={`wizard-step-dot ${step === 2 ? 'active' : step > 2 ? 'done' : ''}`}><i>2</i>Diet</span>
+                <span className="wizard-track"><span className="wizard-fill" style={{ width: step >= 3 ? '100%' : '0%' }} /></span>
+                <span className={`wizard-step-dot ${step === 3 ? 'active' : ''}`}><i>3</i>Budget</span>
+              </div>
 
-        <aside ref={cartPanelRef} role={cartOpen ? 'dialog' : undefined} aria-modal={cartOpen ? 'true' : undefined} id="mobile-cart-panel" className={`order ${cartOpen ? 'open' : ''}`} aria-label="Order summary">
-          <div className="order-top">
-            <span className="eyebrow">Your order</span>
-            <span className="count">{cart?.lines?.length || 0}</span>
-            <button ref={cartCloseRef} className="mobile-cart-close" aria-label="Close order summary" onClick={() => setCartOpen(false)}>×</button>
+              <div className="wizard-body">
+                {step === 1 && (
+                  <div className="ac-wrap">
+                    <label htmlFor="wizard-city">City
+                      <input
+                        id="wizard-city"
+                        className={`tg-input ${stepError ? 'invalid' : ''}`}
+                        value={form.city}
+                        onFocus={() => setCityOpen(true)}
+                        onChange={e => { setForm({ ...form, city: e.target.value }); setCityOpen(true); setCityIndex(0); setStepError(''); }}
+                        onKeyDown={e => {
+                          if (!cityOpen) return;
+                          if (e.key === 'ArrowDown') { e.preventDefault(); setCityIndex(i => Math.min(i + 1, filteredCities.length - 1)); }
+                          else if (e.key === 'ArrowUp') { e.preventDefault(); setCityIndex(i => Math.max(i - 1, 0)); }
+                          else if (e.key === 'Enter' && filteredCities[cityIndex]) { e.preventDefault(); setForm({ ...form, city: filteredCities[cityIndex] }); setCityOpen(false); }
+                        }}
+                        placeholder="Select your city"
+                      />
+                    </label>
+                    {cityOpen && filteredCities.length > 0 && (
+                      <ul className="ac-list" role="listbox">
+                        {filteredCities.map((c, idx) => (
+                          <li key={c}><button type="button" className={idx === cityIndex ? 'active' : ''} onClick={() => { setForm({ ...form, city: c }); setCityOpen(false); setStepError(''); }}>{c}</button></li>
+                        ))}
+                      </ul>
+                    )}
+                    {stepError && <p className="err-text" role="alert">{stepError}</p>}
+                  </div>
+                )}
+
+                {step === 2 && (
+                  <>
+                    <div>
+                      <span style={{ fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 8 }}>Diet</span>
+                      <div className="chip-group">
+                        {DIET_OPTIONS.map(d => (
+                          <button key={d.id} type="button" className={`sel-chip ${form.diet === d.id ? 'active' : ''}`} onClick={() => setForm({ ...form, diet: d.id })}>
+                            <span className={`diet-dot ${d.id}`} aria-hidden="true" />
+                            <span>{d.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <span style={{ fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 8 }}>Allergies (select any to exclude)</span>
+                      <div className="chip-group">
+                        {ALLERGY_OPTIONS.map(a => {
+                          const on = form.allergens.includes(a);
+                          return (
+                            <button key={a} type="button" className={`sel-chip ${on ? 'active' : ''}`} onClick={() => setForm({ ...form, allergens: on ? form.allergens.filter(x => x !== a) : [...form.allergens, a] })}>
+                              {on && <span className="pop-check" aria-hidden="true">✓</span>}
+                              <span>{a[0].toUpperCase() + a.slice(1)}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {step === 3 && (
+                  <div className="slider-wrap">
+                    <span className="slider-bubble" style={{ left: `${sliderPct}%` }}>₹{form.budget}</span>
+                    <label htmlFor="wizard-budget" className="sr-only">Budget in rupees</label>
+                    <input id="wizard-budget" className="tg-range" type="range" min="100" max="1000" step="50" value={form.budget} onChange={e => setForm({ ...form, budget: Number(e.target.value) })} />
+                    <div className="slider-ticks"><span>₹100</span><span>₹300</span><span>₹500</span><span>₹700</span><span>₹1000</span></div>
+                  </div>
+                )}
+              </div>
+
+              <div className="wizard-foot">
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {step > 1 && <button type="button" className="btn-ghost" onClick={() => setStep(s => s - 1)}>Back</button>}
+                  <button type="button" className="btn-ghost" onClick={() => startSession()}>Create a demo profile</button>
+                </div>
+                {step < 3 ? (
+                  <button type="button" className="btn-primary" onClick={() => {
+                    if (step === 1 && !CITIES.includes(form.city)) { setStepError('Choose one of: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune.'); return; }
+                    setStepError(''); setStep(s => s + 1);
+                  }}>Continue</button>
+                ) : (
+                  <button type="button" className="btn-primary" disabled={saveState !== 'idle'} onClick={() => startSession()}>
+                    {saveState === 'saving' ? <><span className="spinner" /> Saving…</> : saveState === 'saved' ? 'Preferences saved ✓' : 'Find my meal ✦'}
+                  </button>
+                )}
+              </div>
+              <p className="muted-note">Simulated ordering only. No payment or delivery.</p>
+            </div>
+          </section>
+        )}
+
+        <section id="listings" className="tg-section" aria-label="Restaurants">
+          <div className="filter-bar">
+            <div className="container filter-inner">
+              <select className="tg-select" aria-label="Sort restaurants" value={sortBy} onChange={e => setSortBy(e.target.value)}>
+                <option value="popularity">Sort: Popularity</option>
+                <option value="rating">Sort: Rating</option>
+                <option value="eta">Sort: ETA</option>
+                <option value="cost_asc">Sort: Cost low → high</option>
+                <option value="cost_desc">Sort: Cost high → low</option>
+              </select>
+              <button type="button" className={`filter-chip ${filters.vegOnly ? 'active' : ''}`} onClick={() => setFilters(f => ({ ...f, vegOnly: !f.vegOnly }))}>Veg Only</button>
+              <button type="button" className={`filter-chip ${filters.spicy ? 'active' : ''}`} onClick={() => setFilters(f => ({ ...f, spicy: !f.spicy }))}>Spicy</button>
+              <button type="button" className={`filter-chip ${filters.budget ? 'active' : ''}`} onClick={() => setFilters(f => ({ ...f, budget: !f.budget }))}>Budget-friendly</button>
+              <button type="button" className={`filter-chip ${filters.openNow ? 'active' : ''}`} onClick={() => setFilters(f => ({ ...f, openNow: !f.openNow }))}>Open Now</button>
+            </div>
           </div>
-          <div className="order-body">
+
+          <div className="container">
+            <div className="section-head">
+              <h2>{profile ? `Verified kitchens in ${profile.city}` : 'Featured kitchens'}</h2>
+              <span>{displayedRestaurants.length} shown</span>
+            </div>
+
+            {loadingList ? (
+              <div className="rest-grid">{[1, 2, 3, 4].map(n => <div className="skel-card" key={n}><div className="skel-block skel-img" /><div className="skel-block skel-line" /><div className="skel-block skel-line short" /></div>)}</div>
+            ) : displayedRestaurants.length > 0 ? (
+              <div className="rest-grid">
+                {displayedRestaurants.map((r, idx) => {
+                  const rating = Number(r.rating ?? 0);
+                  const rClass = rating >= 4 ? 'high' : rating >= 3 ? 'mid' : 'low';
+                  const lead = r.dishes?.[0];
+                  return (
+                    <article className="rest-card reveal" style={{ transitionDelay: `${(idx % 4) * 60}ms` }} key={r.id}>
+                      <div className="rest-media" style={{ background: GRADIENTS[idx % GRADIENTS.length] }}>
+                        <span className="rest-media-art" aria-hidden="true">{FOOD_EMOJI[idx % FOOD_EMOJI.length]}</span>
+                        {idx % 2 === 0 && <span className="offer-ribbon">50% OFF up to ₹100</span>}
+                        <span className="veg-corner"><span className={`veg-sq ${lead?.veg_type === 'nonveg' ? 'nonveg' : lead?.veg_type === 'egg' ? 'egg' : ''}`}><i /></span></span>
+                      </div>
+                      <div className="rest-body">
+                        <div className="rest-title-row">
+                          <h3>{r.name}</h3>
+                          <span className={`rating-pill ${rClass}`}>★ {rating.toFixed(1)}</span>
+                        </div>
+                        <div className="rest-sub">{r.cuisine} · {r.city}</div>
+                        <div className="rest-meta">
+                          <span>⏱ {lead?.eta_minutes ?? 25} min</span>
+                          <span>·</span>
+                          <span>₹{(lead?.price_inr ?? 200) * 2} for two</span>
+                        </div>
+                      </div>
+                      {r.dishes?.slice(0, 2).length > 0 && (
+                        <div className="dish-strip">
+                          {r.dishes.slice(0, 2).map(d => {
+                            const q = cartQtyMap.get(d.dish_id) || 0;
+                            return (
+                              <div className="dish-row" key={d.dish_id}>
+                                <div className="dish-row-info">
+                                  <span className="dish-row-name"><span className={`veg-sq ${d.veg_type === 'nonveg' ? 'nonveg' : d.veg_type === 'egg' ? 'egg' : ''}`}><i /></span>{d.name}</span>
+                                  <span className="dish-row-meta">
+                                    ₹{d.price_inr}
+                                    <span className="flames" aria-label={`Spice ${d.spice_level}`}>{[1, 2, 3].map(n => <i key={n} className={n <= Math.ceil((d.spice_level ?? 0) / 2) ? 'on' : ''} />)}</span>
+                                  </span>
+                                </div>
+                                {q > 0 ? (
+                                  <div className="qty-stepper">
+                                    <button type="button" aria-label="Decrease quantity" onClick={() => editCartQty(d.dish_id, q - 1)}>−</button>
+                                    <span>{q}</span>
+                                    <button type="button" aria-label="Increase quantity" onClick={() => editCartQty(d.dish_id, q + 1)}>+</button>
+                                  </div>
+                                ) : (
+                                  <button type="button" className="btn-add" disabled={adding === d.dish_id} onClick={() => editCartQty(d.dish_id, 1)}>ADD</button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="empty-box">
+                <div aria-hidden="true">🍽️</div>
+                <h3>{profile ? 'No kitchens match these filters' : 'Personalize to browse verified kitchens'}</h3>
+                <p>{profile ? 'Try clearing a filter or ask Genie for a smart alternative.' : 'Set your city, diet, and allergies in the 3-step card above.'}</p>
+                <button type="button" className="btn-primary" style={{ marginTop: 12 }} onClick={() => profile ? setFilters({ vegOnly: false, spicy: false, budget: false, openNow: true }) : startSession()}>
+                  {profile ? 'Reset filters' : 'Quick start demo profile'}
+                </button>
+              </div>
+            )}
+
+            {profile && <GroupPanel api={api} onCartChanged={refreshCart} />}
+          </div>
+        </section>
+      </main>
+
+      <footer className="tg-footer">
+        <div className="tg-footer-inner">
+          <div className="tg-logo"><span>twiggy</span>{' '}<span className="grad-text">genie</span></div>
+          <nav className="tg-footer-links" aria-label="Footer">
+            <a href="#top">Home</a>
+            <a href="#listings">Restaurants</a>
+            <a href="https://github.com/PushkarPrabhath27/Twiggy-Genie" target="_blank" rel="noreferrer">GitHub</a>
+          </nav>
+          <p className="tg-disclaimer">Simulated ordering only. No payment or delivery. Every menu constraint is verified server-side over live MCP.</p>
+        </div>
+      </footer>
+
+      {/* Floating Genie Chat Button */}
+      <button type="button" className="genie-fab" aria-label="Open Genie chat" onClick={() => setChatOpen(true)}>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.1 6.3L20.4 10l-6.3 2.1L12 18.4l-2.1-6.3L3.6 10l6.3-1.7L12 2z" /></svg>
+      </button>
+
+      {/* Genie Chat Sheet */}
+      {chatOpen && (
+        <>
+          <button type="button" className="sheet-backdrop" aria-label="Close Genie chat" onClick={() => setChatOpen(false)} />
+          <aside className="tg-sheet" role="dialog" aria-modal="true" aria-label="Genie chat">
+            <div className="tg-sheet-head">
+              <div className="genie-orb" aria-hidden="true">✦<span className="genie-online" /></div>
+              <div><h3>Genie</h3><small>English · Hinglish · Voice</small></div>
+              <button type="button" className="icon-close" aria-label="Close Genie chat" onClick={() => setChatOpen(false)}>×</button>
+            </div>
+            <div className="chat-scroll" aria-live="polite">
+              {messages.map((m, i) => (
+                <div key={i} className={`chat-msg ${m.role}`}>
+                  {m.role === 'assistant' && <span className="chat-mini-orb" aria-hidden="true">✦</span>}
+                  <div className="chat-bubble">
+                    <div>{m.text}</div>
+                    {m.toolSequence?.length > 0 && (
+                      <details className="trace-mini">
+                        <summary>Verified via {m.toolCalls ?? m.toolSequence.length} MCP calls</summary>
+                        <div className="trace-chips">{m.toolSequence.map((t, k) => <span key={k}>{t}</span>)}</div>
+                      </details>
+                    )}
+                    {m.results?.restaurants?.length > 0 && (
+                      <div className="inline-dish-list">
+                        {m.results.restaurants.flatMap(r => r.dishes || []).slice(0, 3).map((d, k) => (
+                          <div className="inline-dish" key={d.dish_id}>
+                            <div className="inline-dish-art" style={{ background: GRADIENTS[k % GRADIENTS.length] }}>{FOOD_EMOJI[k % FOOD_EMOJI.length]}</div>
+                            <div className="inline-dish-copy"><b>{d.name}</b><small>₹{d.price_inr} · {d.eta_minutes}m</small></div>
+                            <button type="button" className="btn-add" onClick={() => editCartQty(d.dish_id, (cartQtyMap.get(d.dish_id) || 0) + 1)}>ADD</button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {busy && <div className="chat-msg assistant"><span className="chat-mini-orb" aria-hidden="true">✦</span><div className="chat-bubble"><span className="typing-dots"><i /><i /><i /></span></div></div>}
+            </div>
+
+            {voiceStatus === 'listening' && (
+              <div className="voice-wave-box" aria-live="polite">
+                <div className="voice-wave" aria-hidden="true"><span /><span /><span /><span /><span /></div>
+                <small>{text || 'Listening… speak naturally, tap Stop when done.'}</small>
+              </div>
+            )}
+
+            <div className="speech-row">
+              <button type="button" aria-label={speaking ? 'Stop spoken summary' : 'Speak latest reply'} disabled={!speechSupported || speechMuted || busy} onClick={speakSummary}>{speaking ? 'Stop speaking' : 'Read reply aloud'}</button>
+              <button type="button" aria-label={speechMuted ? 'Unmute spoken summaries' : 'Mute spoken summaries'} aria-pressed={speechMuted} disabled={!speechSupported} onClick={() => { stopSpeech(); setSpeechMuted(v => !v); }}>{speechMuted ? 'Unmute' : 'Mute'}</button>
+              {!speechSupported && <small>Spoken summaries unavailable in this browser.</small>}
+            </div>
+
+            <form className="chat-input-bar" onSubmit={e => { e.preventDefault(); sendChat(); }}>
+              <label htmlFor="prompt" className="sr-only">Tell Genie what you’d like</label>
+              <input id="prompt" value={text} onChange={e => setText(e.target.value)} placeholder="Ask Genie anything…" />
+              <button type="button" className={`chat-mic ${voiceStatus === 'listening' ? 'recording' : ''}`} aria-label={voiceSupported ? voiceStatus === 'listening' ? 'Stop recording' : 'Start voice input' : 'Voice input unavailable in this browser'} aria-pressed={voiceStatus === 'listening'} disabled={!voiceSupported || busy} onClick={toggleVoice}>
+                {voiceStatus === 'listening' ? '■' : '🎙'}
+              </button>
+              <button className="chat-send" aria-label="Send message" disabled={busy || !text.trim() || voiceStatus === 'listening'}>↑</button>
+            </form>
+            {voiceMessage && <small style={{ padding: '0 14px 10px', color: 'var(--text-secondary)', fontSize: 11 }}>{voiceMessage}</small>}
+          </aside>
+        </>
+      )}
+
+      {/* Cart Drawer */}
+      {cartOpen && (
+        <>
+          <button type="button" className="sheet-backdrop" aria-label="Close order summary" onClick={() => setCartOpen(false)} />
+          <aside ref={cartPanelRef} id="mobile-cart-panel" className="tg-sheet" role="dialog" aria-modal="true" aria-label="Order summary">
+            <div className="tg-sheet-head">
+              <div><h3>Your Cart ({cartCount})</h3><small>{profile?.city || 'Simulated checkout'}</small></div>
+              <button ref={cartCloseRef} type="button" className="icon-close" aria-label="Close order summary" onClick={() => setCartOpen(false)}>×</button>
+            </div>
             {cart?.lines?.length ? (
               <>
                 <div className="cart-lines">
                   {cart.lines.map(line => (
-                    <div className="cart-line" key={line.dish_id}>
-                      <div>
-                        <b>{line.name || line.dish_id}</b>
-                        <small>{line.restaurant_name || ''} · Qty {line.quantity}</small>
+                    <div className="cart-item" key={line.dish_id}>
+                      <div><b>{line.name || line.dish_id}</b><small>{line.restaurant_name || ''} · ₹{line.price_inr}</small></div>
+                      <div className="qty-stepper">
+                        <button type="button" aria-label="Decrease" onClick={() => editCartQty(line.dish_id, line.quantity - 1)}>−</button>
+                        <span>{line.quantity}</span>
+                        <button type="button" aria-label="Increase" onClick={() => editCartQty(line.dish_id, line.quantity + 1)}>+</button>
                       </div>
-                      <strong>₹{line.price_inr * line.quantity}</strong>
                     </div>
                   ))}
                 </div>
-                <div className="cart-total">
-                  <b>Total</b>
-                  <b>₹{cart.total_inr}</b>
-                  <small>ETA {cart.eta_minutes} min</small>
+                <div className="bill-box">
+                  <div className="bill-row" style={{ animationDelay: '0ms' }}><span>Item total</span><span>₹{cart.total_inr}</span></div>
+                  <div className="bill-row" style={{ animationDelay: '60ms' }}><span>Taxes &amp; delivery</span><span>₹0</span></div>
+                  <div className="bill-row grand" style={{ animationDelay: '120ms' }}><span>Grand total</span><span>₹{cart.total_inr}</span></div>
                 </div>
-                {cart.blockers?.length > 0 && <p role="alert" className="error">{cart.blockers.join(', ')}</p>}
-                <button className="checkout active" disabled={!token || busy} onClick={async () => { try { setPreview(await api('/api/orders/preview', { method: 'POST', body: JSON.stringify({}) })); } catch (e) { setError(e.message); } }}>
-                  Preview order <span>₹{cart.total_inr}</span>
-                </button>
-                {preview && (
-                  <div className={`preview ${preview.code === 'SECOND_CONFIRMATION_REQUIRED' ? 'high-value' : ''}`}>
-                    <b>{preview.code === 'SECOND_CONFIRMATION_REQUIRED' ? 'High-value order: confirm again' : 'Review before you approve'}</b>
-                    <small>{preview.expires_at ? `Expires ${new Date(preview.expires_at).toLocaleTimeString()}` : 'Second approval required above ₹2,000'}</small>
-                    <button className="checkout active" onClick={async () => { try { const result = await api('/api/orders', { method: 'POST', body: JSON.stringify({ confirmation_id: preview.confirmation_id }) }); if (result.code === 'SECOND_CONFIRMATION_REQUIRED') { setPreview(result); return; } setOrder(result); setPreview(null); await refreshCart(); } catch (e) { setError(e.message); } }}>
-                      Place order · ₹{preview.total_inr}
+                <div className="cart-foot">
+                  {preview && (
+                    <div className={`preview-card ${preview.code === 'SECOND_CONFIRMATION_REQUIRED' ? 'high-value' : ''}`}>
+                      <b>{preview.code === 'SECOND_CONFIRMATION_REQUIRED' ? 'High-value order: confirm again' : 'Review before you approve'}</b>
+                      <small>{preview.expires_at ? `Expires ${new Date(preview.expires_at).toLocaleTimeString()}` : 'Second approval required above ₹2,000'}</small>
+                      <button type="button" className="cta-full" onClick={async () => {
+                        try {
+                          const r = await api('/api/orders', { method: 'POST', body: JSON.stringify({ confirmation_id: preview.confirmation_id }) });
+                          if (r.code === 'SECOND_CONFIRMATION_REQUIRED') { setPreview(r); return; }
+                          setOrder(r); setPreview(null); setCartOpen(false); setShowConfirm(true); await refreshCart();
+                        } catch (e) { showToast(e.message); }
+                      }}>Place order · ₹{preview.total_inr}</button>
+                    </div>
+                  )}
+                  {!preview && (
+                    <button type="button" className="cta-full" onClick={async () => { try { setPreview(await api('/api/orders/preview', { method: 'POST', body: JSON.stringify({}) })); } catch (e) { showToast(e.message); } }}>
+                      Place simulated order · ₹{cart.total_inr}
                     </button>
-                  </div>
-                )}
+                  )}
+                  <small style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: 11 }}>Simulated order — no payment or delivery.</small>
+                </div>
               </>
             ) : (
-              <div className="empty-state">
-                <div className="empty-icon"><Icon.Bag /></div>
-                <h2>Your tray is empty</h2>
-                <p>Tap a category above or tell Genie what you’re craving. Verified picks land here.</p>
-                <div className="promise">
-                  <span className="promise-dot" aria-hidden="true" />
-                  <div>
-                    <b>Safety verified</b>
-                    <small>Diet, allergens, and budget are enforced server-side.</small>
-                  </div>
-                </div>
+              <div className="empty-box" style={{ marginTop: 48 }}>
+                <div aria-hidden="true">🛍️</div>
+                <h3>Your cart is empty</h3>
+                <p>Add dishes from verified kitchens or ask Genie.</p>
               </div>
             )}
+          </aside>
+        </>
+      )}
 
-            {order && (
-              <div className="tracking">
-                <b>Order {order.order_id}</b>
-                <small>Status: {order.status}</small>
-                <OrderStepper status={order.status} />
-                <div className="tracking-actions">
-                  <button onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}`)); } catch (e) { setError(e.message); } }}>Refresh tracking</button>
-                  <button onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}/cancel`, { method: 'POST', body: JSON.stringify({}) })); } catch (e) { setError(e.message); } }}>Cancel order</button>
-                </div>
-              </div>
-            )}
-            <small className="tiny">No fees added · simulated checkout</small>
+      {/* Full-Screen Order Confirmation Takeover */}
+      {showConfirm && order && (
+        <div className="confirm-overlay" role="dialog" aria-modal="true" aria-label="Order confirmed">
+          <div className="confirm-card">
+            <svg className="confirm-svg" viewBox="0 0 56 56" aria-hidden="true">
+              <circle className="confirm-circle" cx="28" cy="28" r="26" />
+              <path className="confirm-check" d="M16 29l8 8 16-16" />
+            </svg>
+            <h2>Order placed!</h2>
+            <p>Reference <strong>{order.order_id}</strong> · Status: <strong>{order.status}</strong></p>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Simulated order — no payment or delivery.</p>
+            <div className="confirm-actions">
+              <button type="button" className="btn-ghost" onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}`)); } catch (e) { showToast(e.message); } }}>Refresh tracking</button>
+              <button type="button" className="btn-ghost" onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}/cancel`, { method: 'POST', body: JSON.stringify({}) })); } catch (e) { showToast(e.message); } }}>Cancel order</button>
+              <button type="button" className="btn-primary" onClick={() => setShowConfirm(false)}>Done</button>
+            </div>
           </div>
-        </aside>
-      </div>
-    </main>
+        </div>
+      )}
+    </div>
   );
 }
 
