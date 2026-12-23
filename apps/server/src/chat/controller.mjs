@@ -199,8 +199,17 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       if (/\b(?:make it two|do kar do)\b/i.test(turn)) {
         const cart = await call("view_cart");
         if (cart.lines?.length !== 1) return { reply: "Which item should I make two?", state: "clarifying", cart };
-        const changed = await call("add_to_cart", { dish_id: cart.lines[0].dish_id, operation: "set", quantity: 2, expected_cart_version: cart.cart_version });
-        return { reply: `Set ${cart.lines[0].name} to two. ${summarizeCart(changed)}`, state: "editing", cart: changed };
+        const line = cart.lines[0];
+        try {
+          const changed = await call("add_to_cart", { dish_id: line.dish_id, operation: "set", quantity: 2, expected_cart_version: cart.cart_version });
+          return { reply: `Set ${line.name} to two. ${summarizeCart(changed)}`, state: "editing", cart: changed };
+        } catch (cause) {
+          if (cause.code === "OVER_REQUEST_CAP" || cause.code === "OVER_BUDGET") {
+            const proposedTotal = Number.isFinite(line.price_inr) ? `Two cost ₹${line.price_inr * 2}. ` : "";
+            return { reply: `${proposedTotal}That exceeds your active limit, so I kept your cart unchanged. ${summarizeCart(cart)} Would you like me to look for a pair within your limit?`, state: "editing", cart };
+          }
+          throw cause;
+        }
       }
       if (/^(?:please\s+)?two more[.!]?$/i.test(turn)) {
         const cart = await call("view_cart");

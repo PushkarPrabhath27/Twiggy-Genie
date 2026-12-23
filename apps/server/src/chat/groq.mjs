@@ -1,5 +1,13 @@
 // The model can propose a catalogue search only. All safety filters, cart edits,
 // previews, and order placement remain in the deterministic controller.
+const CONSTRAINT_ONLY_WORDS = new Set([
+  "veg", "vegetarian", "vegan", "jain", "egg", "eggetarian", "non", "nonveg",
+  "food", "meal", "meals", "lunch", "dinner", "breakfast", "snack", "light",
+  "spicy", "mild", "hot", "free", "gluten", "dairy", "milk", "peanut", "peanuts",
+  "nut", "nuts", "soy", "soya", "shellfish", "lactose", "friendly", "dish", "dishes",
+  "option", "options", "something", "under", "within", "minutes", "minute",
+]);
+
 export function validateSearchQuery(query, text) {
   if (typeof query !== "string") return null;
   const clean = query.trim();
@@ -7,6 +15,7 @@ export function validateSearchQuery(query, text) {
   const words = clean.toLowerCase().match(/[a-z]{3,}/g) ?? [];
   const source = text.toLowerCase();
   if (!words.length || !words.every((word) => source.includes(word))) return null;
+  if (words.every((word) => CONSTRAINT_ONLY_WORDS.has(word))) return null;
   if (words.some((word) => new RegExp(`\\b(?:no|without|avoid|not)\\s+${word}\\b`, "i").test(text))) return null;
   return clean;
 }

@@ -45,6 +45,7 @@ jobs:
       - run: node scripts/smoke.mjs
       - run: node scripts/smoke-eval-cleanup.mjs
       - run: node scripts/smoke-simulator.mjs
+      - run: node scripts/smoke-races.mjs
       - run: node scripts/smoke-injection.mjs
       - name: Observe paired injection counterfactuals in disposable DB
         run: |

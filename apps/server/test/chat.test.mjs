@@ -278,3 +278,27 @@ test("milder swap proposes an eligible lower-spice variant without mutating the 
   assert.equal(calls.some(([name]) => name === "place_order"), false);
 });
 
+test("make it two over cap preserves the cart and reports the exact doubled total", async (t) => {
+  const commerce = {
+    searchRestaurants: async () => ({ restaurants: [] }),
+    getMenu: async () => ({ dishes: [] }),
+    addToCart: async () => { throw Object.assign(new Error("Over cap"), { code: "OVER_REQUEST_CAP" }); },
+    viewCart: async () => ({ lines: [{ dish_id: "D2114", name: "Kadai Paneer", restaurant_id: "R085", price_inr: 272, quantity: 1 }], cart_version: 3, total_inr: 272, eta_minutes: 18 }),
+    previewOrder: async () => ({}),
+    placeOrder: async () => { throw new Error("Must never place"); },
+    trackOrder: async () => ({}),
+    cancelOrder: async () => ({}),
+  };
+  const app = createMcpFastifyApp({ host: "127.0.0.1" });
+  mountMcp(app, { authenticateBearer: async (token) => token === "test-token" ? "user-one" : null, commerceForUser: async () => commerce });
+  await app.listen({ host: "127.0.0.1", port: 0 });
+  t.after(() => app.close());
+  const url = `http://127.0.0.1:${app.server.address().port}`;
+  const controller = createChatController({ mcpUrl: url });
+  const reply = await controller({ userId: "user-one", token: "test-token", text: "make it two", conversationId: "over-cap" });
+  assert.equal(reply.state, "editing");
+  assert.match(reply.reply, /Two cost ₹544/);
+  assert.match(reply.reply, /kept your cart unchanged/i);
+  assert.equal(reply.cart?.total_inr, 272);
+});
+

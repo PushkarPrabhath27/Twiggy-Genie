@@ -1,12 +1,19 @@
 # Twiggy Genie
 
-Twiggy Genie is an in-progress simulated Indian food ordering assistant. The source audit, policy and MCP tests, hosted PostgreSQL transaction smoke, streamed chat transport, and browser purchase journey pass. The [live demo](https://twiggy-genie-c98s.onrender.com) and [remote MCP endpoint](https://twiggy-genie-c98s.onrender.com/mcp) run on Render with PostgreSQL. Strict official scoring and broad provider-backed language coverage remain incomplete.
+Twiggy Genie is a simulated Indian food ordering assistant. The source audit, pure policy and remote MCP contract tests, PostgreSQL transaction and concurrency suites, streamed chat controller, bounded Groq search planner, group ordering safety checks, and desktop/mobile browser journeys pass. The [live demo](https://twiggy-genie-c98s.onrender.com) and [remote MCP endpoint](https://twiggy-genie-c98s.onrender.com/mcp) run on Render with PostgreSQL.
 
-Hosted CI verifies repeated seeding, one-order results under 20 concurrent redemptions, stale preview denial, two approvals for a ₹2,860 order, cookie and CSRF basics, and a browser journey from profile creation to tracking. [Browser CI evidence](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/50972989256) and [failure analysis](docs/FAILURE.md) show the tests and a checkout bug corrected along the way.
+> **Hosting note:** Render's free PostgreSQL instance expires **2027-01-21** without a backup, and the free web service spins down when idle.
+
+## Measured results (verified 2026-12-23)
+
+- **Hosted PostgreSQL CI:** [CI #45](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/51294348614) (`3929d50`) and [CI #44](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/51292139487) (`c9192e8`, migrations `0001–0008` + both DB-backed group tests) passed.
+- **Public MCP & API smoke:** `node scripts/smoke-public.mjs` against Render passed **15/15 checks** in **7,591 ms** with **0 transport retries** (including bearer self-revocation, cross-user cart isolation, and foreign-order denial).
+- **40-case live evaluation (`scripts/eval/run_full.py`):** **40/40 observed, 0 HTTP errors, 0 policy/allergen/duplicate-order violations, 23/40 strict diagnostic passes** (up from 12/40 on `9c1a50c`). Mean full-task latency **1,606.53 ms** (p50 **1,369.86 ms**, p95 **2,261.77 ms**), mean initial turn **831.13 ms**, mean MCP calls **1.57/case**. Strict status remains `BLOCKED_INCOMPLETE_ORACLE` until the live Render deploy catches up with post-`9c1a50c` controller fixes and full model-side cost/comparison telemetry is collected. Model cost is reported as **unknown** wherever provider token usage is absent.
+- **Before-and-after failure analysis:** See [FAILURE.md](docs/FAILURE.md) for the canonical `CART_CHANGED` snapshot serialization fix, plus the live eval progression from **12/40** (`9c1a50c`) → **23/40** (`3929d50` eval run) and the `validateSearchQuery` stop-word guard preventing generic diet/meal words (e.g. `"jain food"`, `"light jain lunch"`) from becoming literal dish-name filters.
 
 ![Inspected mobile onboarding](docs/screenshots/empty-mobile.png)
 
-See [build status](docs/BUILD_STATUS.md) and [test results](docs/TEST_RESULTS.md) for current evidence and blockers.
+See [build status](docs/BUILD_STATUS.md), [test results](docs/TEST_RESULTS.md), [architecture](docs/ARCHITECTURE.md), and [handoff](docs/HANDOFF.md) for full evidence and open items.
 
 ## Local setup
 
