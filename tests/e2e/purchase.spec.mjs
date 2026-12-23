@@ -8,7 +8,7 @@ test("a diner can approve one exact simulated order in the browser", async ({ pa
 
   await page.getByRole("textbox", { name: "Tell Genie what you’d like" }).fill("add D2114");
   await page.getByRole("button", { name: "Send message" }).click();
-  await expect(page.getByText("₹272", { exact: true }).first()).toBeVisible();
+  await expect(page.locator("aside.order").getByRole("button", { name: "Preview order ₹272" })).toBeVisible();
 
   await page.getByRole("button", { name: /Preview order/ }).click();
   await expect(page.getByText("Review before you approve")).toBeVisible();
