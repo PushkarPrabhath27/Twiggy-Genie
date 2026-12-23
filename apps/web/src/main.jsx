@@ -22,7 +22,15 @@ const GRADIENTS = [
   'linear-gradient(135deg, #78350f, #d97706)',
   'linear-gradient(135deg, #881337, #e11d48)',
 ];
-const FOOD_EMOJI = ['🍛', '🥘', '🍜', '🥟', '🫓', '🍲', '🍮', '🌶️'];
+function getFoodImage(name = '', cuisine = '') {
+  const s = `${name} ${cuisine}`.toLowerCase();
+  if (s.includes('dosa') || s.includes('idli') || s.includes('uttapam') || s.includes('vada') || s.includes('south')) return '/images/dosa.jpg';
+  if (s.includes('biryani') || s.includes('pulao') || s.includes('hyderabadi')) return '/images/biryani.jpg';
+  if (s.includes('noodle') || s.includes('manchurian') || s.includes('fried rice') || s.includes('chinese') || s.includes('momos')) return '/images/chinese.jpg';
+  if (s.includes('gulab') || s.includes('brownie') || s.includes('dessert') || s.includes('sweet') || s.includes('halwa') || s.includes('jamun') || s.includes('kheer')) return '/images/dessert.jpg';
+  if (s.includes('chole') || s.includes('bhature') || s.includes('paratha') || s.includes('dal') || s.includes('rajma') || s.includes('thali')) return '/images/north.jpg';
+  return '/images/paneer.jpg';
+}
 
 async function readChatStream(response, onEvent) {
   if (!response.body) throw new Error('Streaming is unavailable in this browser.');
@@ -229,15 +237,7 @@ function App() {
     return () => { window.removeEventListener('scroll', onScroll); if (raf) cancelAnimationFrame(raf); };
   }, []);
 
-  // Scroll reveals
-  useEffect(() => {
-    const els = document.querySelectorAll('.reveal');
-    const obs = new IntersectionObserver(entries => {
-      entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.add('in'); obs.unobserve(entry.target); } });
-    }, { threshold: 0.15 });
-    els.forEach(el => obs.observe(el));
-    return () => obs.disconnect();
-  }, [restaurants.length, showWizard]);
+  // Keep scroll handler clean; cards render visibly immediately (no stuck opacity:0)
 
   // Cart badge bounce
   const cartCount = cart?.lines?.reduce((s, l) => s + (l.quantity || 1), 0) || 0;
@@ -606,8 +606,13 @@ function App() {
         {(showWizard || !profile) && (
           <section className="tg-section container" ref={wizardRef} aria-label="Personalization">
             <div className="wizard-card">
-              <span className="eyebrow grad-text">Personalize your search</span>
-              <h2>A few details, then we’ll find your meal.</h2>
+              <div className="wizard-head">
+                <div>
+                  <span className="eyebrow grad-text">Personalize your search</span>
+                  <h2>A few details, then we’ll find your meal.</h2>
+                </div>
+                {profile && <button type="button" className="icon-close" aria-label="Close profile editor" onClick={() => setShowWizard(false)}>×</button>}
+              </div>
 
               <div className="wizard-steps" aria-label={`Step ${step} of 3`}>
                 <span className={`wizard-step-dot ${step === 1 ? 'active' : step > 1 ? 'done' : ''}`}><i>1</i>City</span>
@@ -619,30 +624,23 @@ function App() {
 
               <div className="wizard-body">
                 {step === 1 && (
-                  <div className="ac-wrap">
+                  <div style={{ display: 'grid', gap: 10 }}>
                     <label htmlFor="wizard-city">City
                       <input
                         id="wizard-city"
                         className={`tg-input ${stepError ? 'invalid' : ''}`}
                         value={form.city}
-                        onFocus={() => setCityOpen(true)}
-                        onChange={e => { setForm({ ...form, city: e.target.value }); setCityOpen(true); setCityIndex(0); setStepError(''); }}
-                        onKeyDown={e => {
-                          if (!cityOpen) return;
-                          if (e.key === 'ArrowDown') { e.preventDefault(); setCityIndex(i => Math.min(i + 1, filteredCities.length - 1)); }
-                          else if (e.key === 'ArrowUp') { e.preventDefault(); setCityIndex(i => Math.max(i - 1, 0)); }
-                          else if (e.key === 'Enter' && filteredCities[cityIndex]) { e.preventDefault(); setForm({ ...form, city: filteredCities[cityIndex] }); setCityOpen(false); }
-                        }}
-                        placeholder="Select your city"
+                        onChange={e => { setForm({ ...form, city: e.target.value }); setStepError(''); }}
+                        placeholder="Choose or type your city"
                       />
                     </label>
-                    {cityOpen && filteredCities.length > 0 && (
-                      <ul className="ac-list" role="listbox">
-                        {filteredCities.map((c, idx) => (
-                          <li key={c}><button type="button" className={idx === cityIndex ? 'active' : ''} onClick={() => { setForm({ ...form, city: c }); setCityOpen(false); setStepError(''); }}>{c}</button></li>
-                        ))}
-                      </ul>
-                    )}
+                    <div className="city-pills" role="group" aria-label="Available cities">
+                      {CITIES.map(c => (
+                        <button key={c} type="button" className={`sel-chip ${form.city === c ? 'active' : ''}`} onClick={() => { setForm({ ...form, city: c }); setStepError(''); }}>
+                          <span>{c}</span>
+                        </button>
+                      ))}
+                    </div>
                     {stepError && <p className="err-text" role="alert">{stepError}</p>}
                   </div>
                 )}
@@ -741,8 +739,8 @@ function App() {
                   const lead = r.dishes?.[0];
                   return (
                     <article className="rest-card reveal" style={{ transitionDelay: `${(idx % 4) * 60}ms` }} key={r.id}>
-                      <div className="rest-media" style={{ background: GRADIENTS[idx % GRADIENTS.length] }}>
-                        <span className="rest-media-art" aria-hidden="true">{FOOD_EMOJI[idx % FOOD_EMOJI.length]}</span>
+                      <div className="rest-media">
+                        <img className="rest-photo" src={getFoodImage(lead?.name, r.cuisine)} alt={`${r.name} — ${r.cuisine}`} loading="lazy" />
                         {idx % 2 === 0 && <span className="offer-ribbon">50% OFF up to ₹100</span>}
                         <span className="veg-corner"><span className={`veg-sq ${lead?.veg_type === 'nonveg' ? 'nonveg' : lead?.veg_type === 'egg' ? 'egg' : ''}`}><i /></span></span>
                       </div>
@@ -846,9 +844,9 @@ function App() {
                     )}
                     {m.results?.restaurants?.length > 0 && (
                       <div className="inline-dish-list">
-                        {m.results.restaurants.flatMap(r => r.dishes || []).slice(0, 3).map((d, k) => (
+                        {m.results.restaurants.flatMap(r => (r.dishes || []).map(d => ({ ...d, cuisine: r.cuisine }))).slice(0, 3).map(d => (
                           <div className="inline-dish" key={d.dish_id}>
-                            <div className="inline-dish-art" style={{ background: GRADIENTS[k % GRADIENTS.length] }}>{FOOD_EMOJI[k % FOOD_EMOJI.length]}</div>
+                            <div className="inline-dish-art"><img src={getFoodImage(d.name, d.cuisine)} alt={d.name} /></div>
                             <div className="inline-dish-copy"><b>{d.name}</b><small>₹{d.price_inr} · {d.eta_minutes}m</small></div>
                             <button type="button" className="btn-add" onClick={() => editCartQty(d.dish_id, (cartQtyMap.get(d.dish_id) || 0) + 1)}>ADD</button>
                           </div>
@@ -878,7 +876,11 @@ function App() {
               <label htmlFor="prompt" className="sr-only">Tell Genie what you’d like</label>
               <input id="prompt" value={text} onChange={e => setText(e.target.value)} placeholder="Ask Genie anything…" />
               <button type="button" className={`chat-mic ${voiceStatus === 'listening' ? 'recording' : ''}`} aria-label={voiceSupported ? voiceStatus === 'listening' ? 'Stop recording' : 'Start voice input' : 'Voice input unavailable in this browser'} aria-pressed={voiceStatus === 'listening'} disabled={!voiceSupported || busy} onClick={toggleVoice}>
-                {voiceStatus === 'listening' ? '■' : '🎙'}
+                {voiceStatus === 'listening' ? (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" /></svg>
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" x2="12" y1="19" y2="22" /></svg>
+                )}
               </button>
               <button className="chat-send" aria-label="Send message" disabled={busy || !text.trim() || voiceStatus === 'listening'}>↑</button>
             </form>
