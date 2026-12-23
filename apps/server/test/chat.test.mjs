@@ -103,6 +103,29 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   assert.equal(search?.[1]?.max_price, 299);
 
   calls.length = 0;
+  await turn("ek spicy veg dish 300 ke andar, peanut mat dalna", "hinglish-search");
+  const hinglishConstraint = calls.find(([name]) => name === "add_to_cart")?.[1];
+  const hinglishSearch = calls.find(([name]) => name === "search_restaurants")?.[1];
+  assert.equal(hinglishConstraint?.request_diet, "veg");
+  assert.deepEqual(hinglishConstraint?.excluded_allergens, ["peanut"]);
+  assert.equal(hinglishConstraint?.max_total_inr, 299);
+  assert.equal(hinglishSearch?.veg, "veg");
+  assert.deepEqual(hinglishSearch?.allergens, ["peanut"]);
+  assert.equal(hinglishSearch?.max_price, 299);
+  assert.equal(hinglishSearch?.min_spice_level, 3);
+  assert.equal(calls.some(([name]) => name === "place_order"), false);
+
+  calls.length = 0;
+  const unknownHinglish = await turn("sesame mat dalna", "hinglish-unknown");
+  assert.equal(unknownHinglish.state, "clarifying");
+  assert.equal(calls.length, 0);
+
+  calls.length = 0;
+  const twoHinglish = await turn("do kar do", "hinglish-quantity");
+  assert.equal(twoHinglish.state, "editing");
+  assert.equal(calls.find(([name, args]) => name === "add_to_cart" && args.operation === "set")?.[1]?.quantity, 2);
+
+  calls.length = 0;
   const absent = await turn("order 10 paneer biryanis for the office", "absent-item");
   assert.equal(absent.state, "clarifying");
   assert.equal(calls.find(([name]) => name === "search_restaurants")?.[1]?.query, "paneer biryani");

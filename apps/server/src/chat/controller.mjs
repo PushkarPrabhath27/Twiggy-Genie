@@ -30,7 +30,7 @@ function summarizeCart(cart) {
 }
 
 function readConstraints(text) {
-  const diet = /\b(jain|eggetarian|vegetarian|vegan|non[- ]?veg(?:etarian)?)\b/i.exec(text)?.[1]?.toLowerCase();
+  const diet = /\b(jain|eggetarian|vegetarian|vegan|non[- ]?veg(?:etarian)?|veg)\b/i.exec(text)?.[1]?.toLowerCase();
   const requestDiet = !diet ? undefined : diet === "vegetarian" || diet === "vegan" ? "veg" : diet.startsWith("non") ? "nonveg" : diet;
   const exclusions = new Set();
   const patterns = [
@@ -43,6 +43,13 @@ function readConstraints(text) {
     [/(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?(?:shellfish|prawns?|shrimp)/ig, "shellfish"],
   ];
   for (const [pattern, allergen] of patterns) if (pattern.test(text)) exclusions.add(allergen);
+  const hinglishExclusion = /\b([a-z]+)\s+mat\s+dalna\b/ig;
+  const hinglishAllergens = { peanut: "peanut", peanuts: "peanut", moongphali: "peanut", dairy: "dairy", milk: "dairy", egg: "egg", eggs: "egg", gluten: "gluten", wheat: "gluten", soy: "soy", soya: "soy", shellfish: "shellfish", prawn: "shellfish", shrimp: "shellfish" };
+  let unknownHinglishExclusion = false;
+  for (const match of text.matchAll(hinglishExclusion)) {
+    const known = hinglishAllergens[match[1].toLowerCase()];
+    if (known) exclusions.add(known); else unknownHinglishExclusion = true;
+  }
   if (/\b(?:no nuts|nut[- ]free)\b/i.test(text)) { exclusions.add("peanut"); exclusions.add("tree_nut"); }
   for (const [pattern, allergen] of [
     [/\b(?:peanut|groundnut)[- ]free\b/i, "peanut"],
@@ -54,8 +61,8 @@ function readConstraints(text) {
   ]) if (pattern.test(text)) exclusions.add(allergen);
   const allergyPhrase = /\b(?:allergic to|allergy to|allergy:)\s+([^,.!?;]+)/i.exec(text)?.[1];
   const knownAllergy = /^(?:peanuts?|groundnuts?|moongphali|tree nuts?|almonds?|cashews?|dairy|milk|lactose|eggs?|gluten|wheat|soy|soya|shellfish|prawns?|shrimp)$/i;
-  const unknownSafety = /\b(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?lactose\b|\blactose[- ]free\b/i.test(text) || Boolean(allergyPhrase && allergyPhrase.split(/\s+(?:and|or)\s+/i).some((part) => !knownAllergy.test(part.trim())));
-  const strictCap = /\bunder\s*₹?\s*(\d+)\b/i.exec(text);
+  const unknownSafety = unknownHinglishExclusion || /\b(?:no|without|avoid|allergic to|allergy to|allergy:?)\s+(?:any\s+)?lactose\b|\blactose[- ]free\b/i.test(text) || Boolean(allergyPhrase && allergyPhrase.split(/\s+(?:and|or)\s+/i).some((part) => !knownAllergy.test(part.trim())));
+  const strictCap = /\bunder\s*₹?\s*(\d+)\b/i.exec(text) ?? /\b₹?\s*(\d+)\s+ke\s+andar\b/i.exec(text);
   const inclusiveCap = /\b(?:up to|at most)\s*₹?\s*(\d+)\b/i.exec(text);
   const timeCap = /\b(?:in|within)\s*(\d+)\s*minutes?\b/i.exec(text);
   const quantity = /\b(?:for|order)\s+(\d+|one|two|three|four|five|ten)\b/i.exec(text);
@@ -157,7 +164,7 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       }
 
       if (/\bsomething nice\b/i.test(turn)) return { reply: "Would you prefer a quick meal, something spicy, or a particular cuisine?", state: "clarifying", suggestions: ["Quick", "Spicy", "Choose cuisine"] };
-      if (/\bmake it two\b/i.test(turn)) {
+      if (/\b(?:make it two|do kar do)\b/i.test(turn)) {
         const cart = await call("view_cart");
         if (cart.lines?.length !== 1) return { reply: "Which item should I make two?", state: "clarifying", cart };
         const changed = await call("add_to_cart", { dish_id: cart.lines[0].dish_id, operation: "set", quantity: 2, expected_cart_version: cart.cart_version });
