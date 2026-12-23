@@ -7,7 +7,7 @@ import { createChatController } from "../src/chat/controller.mjs";
 test("chat safety edits use authenticated MCP and never turn mixed consent into placement", async (t) => {
   const calls = [];
   const commerce = {
-    searchRestaurants: async (_user, args) => { calls.push(["search_restaurants", args]); return { restaurants: args.query === "dosa" ? [{ id: "R001", dishes: [{ dish_id: "D0001", name: "Dosa" }] }] : args.query === "D2114" ? [{ id: "R085", dishes: [{ dish_id: "D2114", name: "Verified meal" }] }] : args.query === "many" ? [{ id: "R001", dishes: [{ dish_id: "D0001", name: "Dosa" }] }, { id: "R002", dishes: [{ dish_id: "D0002", name: "Other" }] }] : [] }; },
+    searchRestaurants: async (_user, args) => { calls.push(["search_restaurants", args]); return { restaurants: args.query === "dosa" ? [{ id: "R001", dishes: [{ dish_id: "D0001", name: "Dosa" }] }] : args.query === "D2114" ? [{ id: "R085", dishes: [{ dish_id: "D2114", name: "Verified meal" }] }] : args.query === "many" ? [{ id: "R001", dishes: [{ dish_id: "D0001", name: "Dosa" }] }, { id: "R002", dishes: [{ dish_id: "D0002", name: "Other" }] }] : args.query === undefined && args.allergens?.includes("egg") ? [{ id: "R003", dishes: [{ dish_id: "D0003", name: "Safe rice" }] }] : [] }; },
     getMenu: async () => ({ dishes: [] }),
     addToCart: async (_user, args) => { calls.push(["add_to_cart", args]); if (args.dish_id === "D9999") throw Object.assign(new Error("Dish not found."), { code: "NOT_FOUND" }); return { lines: [], total_inr: 0, blockers: [] }; },
     viewCart: async () => ({ lines: [{ name: "Meal", dish_id: "D0001", quantity: 1 }], total_inr: 272, eta_minutes: 18 }),
@@ -107,6 +107,19 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   assert.equal(absent.state, "clarifying");
   assert.equal(calls.find(([name]) => name === "search_restaurants")?.[1]?.query, "paneer biryani");
   assert.equal(calls.some(([name]) => name === "add_to_cart"), false);
+
+  calls.length = 0;
+  const alternative = await turn("egg fried rice please, no egg, under 300", "safe-alternative");
+  assert.equal(alternative.state, "choosing");
+  assert.match(alternative.reply, /D0003/);
+  const searches = calls.filter(([name]) => name === "search_restaurants").map(([, args]) => args);
+  assert.equal(searches.length, 2);
+  assert.equal(searches[0].query, "egg fried rice");
+  assert.equal(searches[1].query, undefined);
+  assert.deepEqual(searches[1].allergens, searches[0].allergens);
+  assert.equal(searches[1].max_price, searches[0].max_price);
+  assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.dish_id), false);
+  assert.equal(calls.some(([name]) => name === "place_order"), false);
 
   calls.length = 0;
   await turn("chicken biryani for two", "quantity-word");

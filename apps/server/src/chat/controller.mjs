@@ -202,9 +202,18 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         try { modelIntent = await searchPlanner(turn); } catch { /* Search remains available during provider outages. */ }
       }
       const modelQuery = typeof modelIntent === "string" ? modelIntent : modelIntent?.query;
-      const results = await call("search_restaurants", { ...(dishId ? { query: dishId } : namedRestaurant ? { query: namedRestaurant } : foodQuery ? { query: foodQuery } : modelQuery ? { query: modelQuery } : {}), ...(match ? { max_price: Number(match[1]) - 1 } : inclusiveCap ? { max_price: Number(inclusiveCap[1]) } : {}), ...(eta ? { max_eta_minutes: Number(eta[1]) } : {}), ...(spice !== undefined ? { min_spice_level: 3 } : {}), ...(city ? { city } : {}), ...(parsed.requestDiet ? { veg: parsed.requestDiet } : {}), ...(parsed.cuisine ? { cuisine: parsed.cuisine } : {}), ...(parsed.quantity ? { quantity: parsed.quantity } : {}), ...(parsed.exclusions.length ? { allergens: parsed.exclusions } : {}), limit: 5 });
+      const searchArgs = { ...(dishId ? { query: dishId } : namedRestaurant ? { query: namedRestaurant } : foodQuery ? { query: foodQuery } : modelQuery ? { query: modelQuery } : {}), ...(match ? { max_price: Number(match[1]) - 1 } : inclusiveCap ? { max_price: Number(inclusiveCap[1]) } : {}), ...(eta ? { max_eta_minutes: Number(eta[1]) } : {}), ...(spice !== undefined ? { min_spice_level: 3 } : {}), ...(city ? { city } : {}), ...(parsed.requestDiet ? { veg: parsed.requestDiet } : {}), ...(parsed.cuisine ? { cuisine: parsed.cuisine } : {}), ...(parsed.quantity ? { quantity: parsed.quantity } : {}), ...(parsed.exclusions.length ? { allergens: parsed.exclusions } : {}), limit: 5 };
+      const results = await call("search_restaurants", searchArgs);
       const candidates = results.restaurants ?? results.results ?? [];
-      if (!candidates.length) return { reply: results.message ?? `I couldn’t verify a matching ${namedRestaurant ? "restaurant" : "meal"} under those constraints. Would you like to change one requirement?`, state: "clarifying", results };
+      if (!candidates.length) {
+        if (searchArgs.query) {
+          const { query, ...sameConstraints } = searchArgs;
+          const alternatives = await call("search_restaurants", sameConstraints);
+          const option = (alternatives.restaurants ?? alternatives.results ?? []).find((restaurant) => restaurant.dishes?.length)?.dishes[0];
+          if (option?.dish_id) return { reply: `I couldn’t verify ${query} within your constraints. ${option.name} (${option.dish_id}) is a different verified option that keeps those limits. Would you like to choose it?`, state: "choosing", results: alternatives };
+        }
+        return { reply: results.message ?? `I couldn’t verify a matching ${namedRestaurant ? "restaurant" : "meal"} under those constraints. Would you like to change one requirement?`, state: "clarifying", results };
+      }
       const delegatedChoice = /\border\s+something\b/i.test(turn) && !foodQuery && !namedRestaurant
         && [parsed.requestDiet, parsed.exclusions.length > 0, Boolean(strictCap || inclusiveCap), Boolean(timeCap), spice !== undefined, Boolean(parsed.cuisine)].filter(Boolean).length >= 2;
       if ((delegatedChoice || (/\border\b/i.test(turn) && foodQuery && !namedRestaurant && candidates.length === 1 && candidates[0].dishes?.length === 1)) && candidates[0].dishes?.[0]) {
