@@ -258,16 +258,30 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   border-top: 1px solid var(--divider); border-bottom: 1px solid var(--divider);
   margin-bottom: 24px;
 }
-.filter-inner { display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.filter-row { display: flex; align-items: center; gap: 8px; }
+.filter-inner { display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; min-width: 0; flex: 1; }
 .filter-inner::-webkit-scrollbar { display: none; }
-.filter-bar .tg-select {
-  appearance: none !important; -webkit-appearance: none !important; -moz-appearance: none !important;
-  height: 36px; padding: 0 30px 0 12px; border-radius: var(--r-chip);
-  border: 1px solid var(--divider-strong);
-  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a8a198' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center;
-  color: var(--text); font-size: 13px; font-weight: 500; line-height: 34px; flex-shrink: 0; cursor: pointer;
+.sort-menu { position: relative; flex-shrink: 0; z-index: 35; }
+.sort-trigger {
+  height: 36px; padding: 0 12px; border-radius: var(--r-chip);
+  border: 1px solid var(--divider-strong); background: var(--surface);
+  color: var(--text); font-size: 13px; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
 }
-.filter-bar .tg-select:hover { border-color: var(--accent-border); }
+.sort-trigger:hover { border-color: var(--accent-border); }
+.sort-trigger svg { color: var(--text-secondary); transition: transform var(--t-fast) var(--ease-std); }
+.sort-trigger svg.open { transform: rotate(180deg); }
+.sort-popover {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 55; margin: 0; padding: 6px; list-style: none;
+  min-width: 196px; border-radius: var(--r-btn);
+  background: var(--card); border: 1px solid var(--divider-strong); box-shadow: var(--shadow-lg);
+}
+.sort-popover li button {
+  width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--text-secondary); font-size: 13px; font-weight: 500;
+}
+.sort-popover li button:hover { background: rgba(255, 250, 240, 0.06); color: var(--text); }
+.sort-popover li button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .filter-chip {
   flex: none; height: 36px; padding: 0 13px; border-radius: var(--r-chip);
   border: 1px solid var(--divider-strong); background: var(--surface); color: var(--text-secondary);

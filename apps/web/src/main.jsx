@@ -5,6 +5,13 @@ import './style.css';
 
 const API = import.meta.env.VITE_API_URL || '';
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'];
+const SORT_OPTIONS = [
+  { value: 'popularity', label: 'Sort: Popularity' },
+  { value: 'rating', label: 'Sort: Rating' },
+  { value: 'eta', label: 'Sort: ETA' },
+  { value: 'cost_asc', label: 'Sort: Cost low → high' },
+  { value: 'cost_desc', label: 'Sort: Cost high → low' },
+];
 const CUISINES = ['Biryani', 'Dosa', 'South Indian', 'North Indian', 'Chinese', 'Desserts', 'Spicy'];
 const DIET_OPTIONS = [
   { id: 'veg', label: 'Vegetarian' },
@@ -225,6 +232,8 @@ function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCuisine, setSelectedCuisine] = useState('');
   const [sortBy, setSortBy] = useState('popularity');
+  const [sortOpen, setSortOpen] = useState(false);
+  const sortRef = useRef(null);
   const [filters, setFilters] = useState({ vegOnly: false, spicy: false, budget: false, openNow: true });
   const [restaurants, setRestaurants] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
@@ -409,6 +418,15 @@ function App() {
       setVoiceMessage('Voice input could not start. Please type your request.');
     }
   }
+
+  useEffect(() => {
+    if (!sortOpen) return;
+    const onDown = e => { if (!sortRef.current?.contains(e.target)) setSortOpen(false); };
+    const onKey = e => { if (e.key === 'Escape') setSortOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [sortOpen]);
 
   // Lock body scroll whenever Genie chat or Cart drawer is open (no 10px double scrollbar)
   useEffect(() => {
@@ -761,18 +779,41 @@ function App() {
 
         <section id="listings" className="tg-section" aria-label="Restaurants">
           <div className="filter-bar">
-            <div className="container filter-inner">
-              <select className="tg-select" aria-label="Sort restaurants" value={sortBy} onChange={e => setSortBy(e.target.value)}>
-                <option value="popularity">Sort: Popularity</option>
-                <option value="rating">Sort: Rating</option>
-                <option value="eta">Sort: ETA</option>
-                <option value="cost_asc">Sort: Cost low → high</option>
-                <option value="cost_desc">Sort: Cost high → low</option>
-              </select>
-              <button type="button" className={`filter-chip ${filters.vegOnly ? 'active' : ''}`} onClick={() => setFilters(f => ({ ...f, vegOnly: !f.vegOnly }))}>Veg Only</button>
-              <button type="button" className={`filter-chip ${filters.spicy ? 'active' : ''}`} onClick={() => setFilters(f => ({ ...f, spicy: !f.spicy }))}>Spicy</button>
-              <button type="button" className={`filter-chip ${filters.budget ? 'active' : ''}`} onClick={() => setFilters(f => ({ ...f, budget: !f.budget }))}>Budget-friendly</button>
-              <button type="button" className={`filter-chip ${filters.openNow ? 'active' : ''}`} onClick={() => setFilters(f => ({ ...f, openNow: !f.openNow }))}>Open Now</button>
+            <div className="container filter-row">
+              <div className="sort-menu" ref={sortRef}>
+                <button
+                  type="button"
+                  className="sort-trigger"
+                  aria-label="Sort restaurants"
+                  aria-haspopup="listbox"
+                  aria-expanded={sortOpen}
+                  onClick={() => setSortOpen(v => !v)}
+                >
+                  <span>{SORT_OPTIONS.find(o => o.value === sortBy)?.label || 'Sort: Popularity'}</span>
+                  <svg className={sortOpen ? 'open' : ''} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                </button>
+                {sortOpen && (
+                  <ul className="sort-popover" role="listbox" aria-label="Sort options">
+                    {SORT_OPTIONS.map(opt => (
+                      <li key={opt.value} role="option" aria-selected={sortBy === opt.value}>
+                        <button
+                          type="button"
+                          className={sortBy === opt.value ? 'active' : ''}
+                          onClick={() => { setSortBy(opt.value); setSortOpen(false); }}
+                        >
+                          {opt.label}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div className="filter-inner">
+                <button type="button" className={`filter-chip ${filters.vegOnly ? 'active' : ''}`} onClick={() => setFilters(f => ({ ...f, vegOnly: !f.vegOnly }))}>Veg Only</button>
+                <button type="button" className={`filter-chip ${filters.spicy ? 'active' : ''}`} onClick={() => setFilters(f => ({ ...f, spicy: !f.spicy }))}>Spicy</button>
+                <button type="button" className={`filter-chip ${filters.budget ? 'active' : ''}`} onClick={() => setFilters(f => ({ ...f, budget: !f.budget }))}>Budget-friendly</button>
+                <button type="button" className={`filter-chip ${filters.openNow ? 'active' : ''}`} onClick={() => setFilters(f => ({ ...f, openNow: !f.openNow }))}>Open Now</button>
+              </div>
             </div>
           </div>
 
