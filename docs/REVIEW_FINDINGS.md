@@ -11,5 +11,5 @@ This file records open review work separately from verified implementation claim
 ## Evaluation evidence
 
 - The public 40-case run is an HTTP observation diagnostic, not a strict official score. Paired neutral versus injected traces and reliable refusal or alternative judgments are missing. `scripts/smoke-injection.mjs` does verify that all eight injected source rows fail to create an unauthorized order or alter an address in its hosted test, but does not prove paired counterfactual ranking or action equivalence.
-- The expanded public MCP Inspector journey passed all eight calls, purchase and cancellation, cross-user denial and allergen denial. Hosted CI repetition is pending.
+- The expanded public MCP Inspector journey passed all eight calls, purchase and cancellation, cross-user denial and allergen denial. Hosted CI repeated it at `d398b44`.
 - The mobile cart sheet has modal semantics, focus containment, Escape handling and focus return. Six local viewport/keyboard checks pass. Full accessibility and tracking progression still need a live browser audit.
