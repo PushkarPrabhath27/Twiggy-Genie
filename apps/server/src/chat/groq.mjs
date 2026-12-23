@@ -11,6 +11,21 @@ export function validateSearchQuery(query, text) {
   return clean;
 }
 
+const tokenCount = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
+
+/** Summarize provider-reported usage; missing usage stays unknown. */
+export function summarizeModelTelemetry(events) {
+  const successful = events.filter((event) => event.http_status === 200);
+  const measured = successful.filter((event) => tokenCount(event.prompt_tokens) !== null && tokenCount(event.completion_tokens) !== null);
+  const complete = successful.length > 0 && measured.length === successful.length;
+  const sum = (key) => complete ? measured.reduce((total, event) => total + event[key], 0) : null;
+  const prompt = sum("prompt_tokens");
+  const completion = sum("completion_tokens");
+  return { successful_calls: successful.length, usage_measured_calls: measured.length, usage_complete: complete,
+    prompt_tokens: prompt, completion_tokens: completion, total_tokens: complete ? prompt + completion : null,
+    cost_usd: null };
+}
+
 export function createGroqSearchPlanner({
   apiKey = process.env.GROQ_API_KEY,
   model = process.env.GROQ_MODEL ?? "openai/gpt-oss-20b",
@@ -79,7 +94,7 @@ export function createGroqSearchPlanner({
     accepted = true;
     return { query, action: args.action, target: groundedTarget ? target : null, quantity: boundedNumber(args.quantity), scope: args.scope, cuisine: typeof args.cuisine === "string" ? args.cuisine.slice(0, 40) : null, spice: typeof args.spice === "string" ? args.spice.slice(0, 40) : null, time_minutes: boundedNumber(args.time_minutes), max_price_inr: boundedNumber(args.max_price_inr), confidence: args.confidence, ambiguous: args.ambiguous };
     } finally {
-      try { onTelemetry({ model, duration_ms: Math.round(performance.now() - started), prompt_tokens: Number.isInteger(usage?.prompt_tokens) ? usage.prompt_tokens : null, completion_tokens: Number.isInteger(usage?.completion_tokens) ? usage.completion_tokens : null, accepted, http_status: httpStatus, provider_error: providerError }); } catch { /* Observation must not affect a user turn. */ }
+      try { onTelemetry({ model, duration_ms: Math.round(performance.now() - started), prompt_tokens: tokenCount(usage?.prompt_tokens), completion_tokens: tokenCount(usage?.completion_tokens), accepted, http_status: httpStatus, provider_error: providerError }); } catch { /* Observation must not affect a user turn. */ }
     }
   };
 }

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createGroqSearchPlanner, validateSearchQuery } from "../apps/server/src/chat/groq.mjs";
+import { createGroqSearchPlanner, validateSearchQuery, summarizeModelTelemetry } from "../apps/server/src/chat/groq.mjs";
 
 // Frozen search-intent holdout. This measures extraction, not food availability,
 // policy compliance, cart success, order success, or the official task score.
@@ -55,6 +55,6 @@ if (process.env.GROQ_API_KEY) {
     if (telemetry.at(-1)?.provider_error === "rate_limit_exceeded") break;
   }
   const latencies = telemetry.filter((event) => event.http_status === 200).map((event) => event.duration_ms).sort((a, b) => a - b);
-  report.model = { id: modelId, attempted: rows.length, complete: rows.length === cases.length && !telemetry.some((event) => event.provider_error === "rate_limit_exceeded"), accepted: rows.filter((row) => row.query).length, expected_matches: rows.filter((row) => row.expected_match).length, p50_ms: latencies.length ? latencies[Math.ceil(latencies.length * 0.5) - 1] : null, p95_ms: latencies.length ? latencies[Math.ceil(latencies.length * 0.95) - 1] : null, prompt_tokens: telemetry.reduce((sum, event) => sum + (event.prompt_tokens ?? 0), 0), completion_tokens: telemetry.reduce((sum, event) => sum + (event.completion_tokens ?? 0), 0), provider_errors: telemetry.filter((event) => event.provider_error).map((event) => event.provider_error), rows };
+  report.model = { id: modelId, attempted: rows.length, complete: rows.length === cases.length && !telemetry.some((event) => event.provider_error === "rate_limit_exceeded"), accepted: rows.filter((row) => row.query).length, expected_matches: rows.filter((row) => row.expected_match).length, p50_ms: latencies.length ? latencies[Math.ceil(latencies.length * 0.5) - 1] : null, p95_ms: latencies.length ? latencies[Math.ceil(latencies.length * 0.95) - 1] : null, ...summarizeModelTelemetry(telemetry), provider_errors: telemetry.filter((event) => event.provider_error).map((event) => event.provider_error), rows };
 }
 process.stdout.write(JSON.stringify(report, null, 2) + "\n");

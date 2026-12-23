@@ -1,6 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createGroqSearchPlanner } from "../src/chat/groq.mjs";
+import { createGroqSearchPlanner, summarizeModelTelemetry } from "../src/chat/groq.mjs";
+
+test("usage summaries never turn missing provider tokens into zero cost", () => {
+  assert.deepEqual(summarizeModelTelemetry([{ http_status: 200, prompt_tokens: 123, completion_tokens: 25 }]), {
+    successful_calls: 1, usage_measured_calls: 1, usage_complete: true,
+    prompt_tokens: 123, completion_tokens: 25, total_tokens: 148, cost_usd: null,
+  });
+  const partial = summarizeModelTelemetry([
+    { http_status: 200, prompt_tokens: 123, completion_tokens: 25 },
+    { http_status: 200, prompt_tokens: null, completion_tokens: null },
+    { http_status: 429, prompt_tokens: null, completion_tokens: null },
+  ]);
+  assert.equal(partial.usage_measured_calls, 1);
+  assert.equal(partial.usage_complete, false);
+  assert.equal(partial.prompt_tokens, null);
+  assert.equal(partial.total_tokens, null);
+  assert.equal(partial.cost_usd, null);
+  assert.equal(summarizeModelTelemetry([{ http_status: 200, prompt_tokens: -1, completion_tokens: 2 }]).usage_complete, false);
+});
 
 test("Groq planner accepts only one bounded read-only search proposal", async () => {
   let request;
