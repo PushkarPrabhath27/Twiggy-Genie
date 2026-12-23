@@ -14,22 +14,70 @@ const DIET_OPTIONS = [
   { id: 'vegan', label: 'Vegan' },
 ];
 const ALLERGY_OPTIONS = ['peanut', 'dairy', 'gluten', 'shellfish', 'soy'];
-const GRADIENTS = [
-  'linear-gradient(135deg, #7c2d12, #f97316)',
-  'linear-gradient(135deg, #1e1b4b, #7c3aed)',
-  'linear-gradient(135deg, #064e3b, #0d9488)',
-  'linear-gradient(135deg, #4c1d95, #06b6d4)',
-  'linear-gradient(135deg, #78350f, #d97706)',
-  'linear-gradient(135deg, #881337, #e11d48)',
+const PHOTO_POOL = [
+  '/images/biryani.jpg',
+  '/images/butter_chicken.jpg',
+  '/images/chinese.jpg',
+  '/images/chole_bhature.jpg',
+  '/images/chowmein.jpg',
+  '/images/dal_makhani.jpg',
+  '/images/dessert.jpg',
+  '/images/dosa.jpg',
+  '/images/idli.jpg',
+  '/images/medu_vada.jpg',
+  '/images/north.jpg',
+  '/images/paneer.jpg',
+  '/images/paratha.jpg',
+  '/images/pav_bhaji.jpg',
+  '/images/rasmalai.jpg',
+  '/images/samosa.jpg',
+  '/images/thali.jpg',
+  '/images/tikka_masala.jpg',
 ];
-function getFoodImage(name = '', cuisine = '') {
+
+function getPreferredImages(name = '', cuisine = '') {
   const s = `${name} ${cuisine}`.toLowerCase();
-  if (s.includes('dosa') || s.includes('idli') || s.includes('uttapam') || s.includes('vada') || s.includes('south')) return '/images/dosa.jpg';
-  if (s.includes('biryani') || s.includes('pulao') || s.includes('hyderabadi')) return '/images/biryani.jpg';
-  if (s.includes('noodle') || s.includes('manchurian') || s.includes('fried rice') || s.includes('chinese') || s.includes('momos')) return '/images/chinese.jpg';
-  if (s.includes('gulab') || s.includes('brownie') || s.includes('dessert') || s.includes('sweet') || s.includes('halwa') || s.includes('jamun') || s.includes('kheer')) return '/images/dessert.jpg';
-  if (s.includes('chole') || s.includes('bhature') || s.includes('paratha') || s.includes('dal') || s.includes('rajma') || s.includes('thali')) return '/images/north.jpg';
-  return '/images/paneer.jpg';
+  if (s.includes('biryani') || s.includes('pulao') || s.includes('hyderabadi')) return ['/images/biryani.jpg', '/images/tikka_masala.jpg', '/images/butter_chicken.jpg', '/images/thali.jpg'];
+  if (s.includes('dosa')) return ['/images/dosa.jpg', '/images/idli.jpg', '/images/medu_vada.jpg'];
+  if (s.includes('idli')) return ['/images/idli.jpg', '/images/medu_vada.jpg', '/images/dosa.jpg'];
+  if (s.includes('vada') || s.includes('south') || s.includes('uttapam')) return ['/images/medu_vada.jpg', '/images/dosa.jpg', '/images/idli.jpg'];
+  if (s.includes('noodle') || s.includes('chow')) return ['/images/chowmein.jpg', '/images/chinese.jpg'];
+  if (s.includes('manchurian') || s.includes('chinese') || s.includes('fried rice') || s.includes('momos')) return ['/images/chinese.jpg', '/images/chowmein.jpg'];
+  if (s.includes('rasmalai') || s.includes('sweet') || s.includes('kheer')) return ['/images/rasmalai.jpg', '/images/dessert.jpg'];
+  if (s.includes('gulab') || s.includes('brownie') || s.includes('dessert') || s.includes('halwa') || s.includes('jamun')) return ['/images/dessert.jpg', '/images/rasmalai.jpg'];
+  if (s.includes('chole') || s.includes('bhature')) return ['/images/chole_bhature.jpg', '/images/paratha.jpg', '/images/samosa.jpg'];
+  if (s.includes('paratha')) return ['/images/paratha.jpg', '/images/dal_makhani.jpg', '/images/north.jpg'];
+  if (s.includes('dal') || s.includes('rajma')) return ['/images/dal_makhani.jpg', '/images/north.jpg', '/images/thali.jpg'];
+  if (s.includes('pav') || s.includes('bhaji') || s.includes('chaat')) return ['/images/pav_bhaji.jpg', '/images/samosa.jpg', '/images/chole_bhature.jpg'];
+  if (s.includes('samosa') || s.includes('snack')) return ['/images/samosa.jpg', '/images/pav_bhaji.jpg'];
+  if (s.includes('thali')) return ['/images/thali.jpg', '/images/north.jpg', '/images/dal_makhani.jpg'];
+  if (s.includes('butter chicken') || s.includes('chicken')) return ['/images/butter_chicken.jpg', '/images/tikka_masala.jpg'];
+  if (s.includes('tikka') || s.includes('tandoori')) return ['/images/tikka_masala.jpg', '/images/butter_chicken.jpg', '/images/paneer.jpg'];
+  if (s.includes('paneer')) return ['/images/paneer.jpg', '/images/north.jpg', '/images/dal_makhani.jpg'];
+  if (s.includes('north')) return ['/images/north.jpg', '/images/thali.jpg', '/images/dal_makhani.jpg', '/images/paratha.jpg'];
+  return PHOTO_POOL;
+}
+
+function getFoodImage(name = '', cuisine = '') {
+  return getPreferredImages(name, cuisine)[0] || PHOTO_POOL[0];
+}
+
+function assignUniqueRestaurantImages(restaurants) {
+  const used = new Set();
+  const map = new Map();
+  const pickOrder = (r) => {
+    const idNum = Number(String(r.id || '').replace(/\D/g, '')) || 0;
+    const rotated = PHOTO_POOL.slice(idNum % PHOTO_POOL.length).concat(PHOTO_POOL.slice(0, idNum % PHOTO_POOL.length));
+    return [...new Set([...getPreferredImages(r.dishes?.[0]?.name, r.cuisine), ...rotated])];
+  };
+  restaurants.forEach((r, idx) => {
+    const candidates = pickOrder(r);
+    const unique = candidates.find(img => !used.has(img));
+    const chosen = unique || PHOTO_POOL[idx % PHOTO_POOL.length];
+    used.add(chosen);
+    map.set(r.id, chosen);
+  });
+  return map;
 }
 
 async function readChatStream(response, onEvent) {
@@ -100,7 +148,7 @@ function GroupPanel({ api, onCartChanged }) {
       <div className="group-body">
         {!group ? (
           <div className="group-entry">
-            <p className="muted-note" style={{ margin: 0 }}>Each person joins with their own demo profile. Only the host can add suggestions to their cart and approve checkout.</p>
+            <p className="muted-note m-0">Each person joins with their own demo profile. Only the host can add suggestions to their cart and approve checkout.</p>
             <button type="button" disabled={busy} onClick={() => run(async () => { const c = await api('/api/groups', { method: 'POST', body: JSON.stringify({}) }); setInvite(c.invite_code); setShowInvite(false); await onCartChanged(); await load(c.group_id); })}>Start a group</button>
             <form onSubmit={e => { e.preventDefault(); run(async () => { const j = await api('/api/groups/join', { method: 'POST', body: JSON.stringify({ invite_code: joinCode.trim() }) }); setInvite(''); setJoinCode(''); await onCartChanged(); await load(j.group_id); }); }}>
               <label htmlFor="group-invite-input">Have an invite code?</label>
@@ -112,20 +160,20 @@ function GroupPanel({ api, onCartChanged }) {
           </div>
         ) : (
           <div className="group-entry">
-            <div><strong>{group.role === 'host' ? 'Your group' : 'Joined group'}</strong> · <span style={{ color: 'var(--text-secondary)' }}>{group.member_count} member{group.member_count === 1 ? '' : 's'} · {group.status}</span></div>
+            <div><strong>{group.role === 'host' ? 'Your group' : 'Joined group'}</strong> · <span className="txt-sec">{group.member_count} member{group.member_count === 1 ? '' : 's'} · {group.status}</span></div>
             {group.role === 'host' && invite && group.status === 'open' && (
               <div>
                 <button type="button" onClick={() => setShowInvite(v => !v)} aria-expanded={showInvite}>{showInvite ? 'Hide invite code' : 'Show invite code'}</button>
-                {showInvite && <div style={{ marginTop: 8 }}><label htmlFor="group-invite-code">Private invite code</label><input id="group-invite-code" readOnly value={invite} onFocus={e => e.target.select()} style={{ width: '100%', marginTop: 4 }} /></div>}
+                {showInvite && <div className="mt-8"><label htmlFor="group-invite-code">Private invite code</label><input id="group-invite-code" className="w-full mt-4" readOnly value={invite} onFocus={e => e.target.select()} /></div>}
               </div>
             )}
             {group.status === 'open' && (
               <form className="group-suggest" onSubmit={e => { e.preventDefault(); run(async () => { await api(`/api/groups/${group.group_id}/proposals`, { method: 'POST', body: JSON.stringify({ dish_id: dishId.trim().toUpperCase(), quantity: Number(quantity) }) }); await onCartChanged(); setDishId(''); setQuantity(1); setNotice('Suggestion sent. The host must accept it before it reaches their cart.'); await load(group.group_id); }); }}>
                 <label htmlFor="group-dish">Suggest a dish by its catalogue ID</label>
                 <div>
-                  <input id="group-dish" value={dishId} onChange={e => setDishId(e.target.value)} placeholder="D0001" pattern="[dD][0-9]{4}" required style={{ width: 110 }} />
+                  <input id="group-dish" className="w-dish" value={dishId} onChange={e => setDishId(e.target.value)} placeholder="D0001" pattern="[dD][0-9]{4}" required />
                   <label htmlFor="group-quantity">Qty</label>
-                  <input id="group-quantity" type="number" min="1" max="10" value={quantity} onChange={e => setQuantity(e.target.value)} required style={{ width: 64 }} />
+                  <input id="group-quantity" className="w-qty" type="number" min="1" max="10" value={quantity} onChange={e => setQuantity(e.target.value)} required />
                   <button disabled={busy}>Suggest</button>
                 </div>
               </form>
@@ -143,7 +191,7 @@ function GroupPanel({ api, onCartChanged }) {
                 ))}</ul>
               ) : <p className="muted-note">No suggestions yet.</p>}
             </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div className="action-row">
               <button disabled={busy} onClick={() => run(() => load(group.group_id))}>Refresh suggestions</button>
               {group.role === 'host' && group.status === 'open' && <button disabled={busy} onClick={() => run(async () => { await api(`/api/groups/${group.group_id}/close`, { method: 'POST', body: JSON.stringify({}) }); setInvite(''); await onCartChanged(); await load(group.group_id); })}>Stop new suggestions</button>}
             </div>
@@ -174,7 +222,6 @@ function App() {
   const [showWizard, setShowWizard] = useState(true);
 
   const [scrolled, setScrolled] = useState(false);
-  const [parallaxY, setParallaxY] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCuisine, setSelectedCuisine] = useState('');
   const [sortBy, setSortBy] = useState('popularity');
@@ -227,9 +274,7 @@ function App() {
     const onScroll = () => {
       if (raf) return;
       raf = requestAnimationFrame(() => {
-        const y = window.scrollY;
-        setScrolled(y > 40);
-        setParallaxY(Math.min(y * 0.3, 180));
+        setScrolled(window.scrollY > 40);
         raf = 0;
       });
     };
@@ -446,6 +491,11 @@ function App() {
     return filters.openNow ? list.filter(r => r.is_open !== false) : list;
   }, [restaurants, sortBy, filters.openNow]);
 
+  const restaurantImageMap = useMemo(
+    () => assignUniqueRestaurantImages(displayedRestaurants),
+    [displayedRestaurants]
+  );
+
   async function startSession(override = form) {
     setSaveState('saving'); setStepError('');
     try {
@@ -541,11 +591,9 @@ function App() {
       <header className={`tg-header ${scrolled ? 'scrolled' : ''}`}>
         <div className="tg-header-inner">
           <a href="#top" className="tg-logo">
+            <span className="tg-logo-mark" aria-hidden="true">T</span>
             <span>twiggy</span>{' '}
-            <span className="grad-text">genie</span>
-            <span className="tg-logo-badge" title="Verified" aria-label="Verified">
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
-            </span>
+            <span className="accent-word">genie</span>
           </a>
 
           <button type="button" className={`tg-loc-pill ${!profile ? 'shimmer' : ''}`} onClick={() => { setShowWizard(true); setStep(1); wizardRef.current?.scrollIntoView({ behavior: 'smooth' }); }} aria-label="Edit delivery location">
@@ -570,19 +618,10 @@ function App() {
 
       <main id="top">
         <section className="tg-hero">
-          <div className="tg-blobs" style={{ transform: `translateY(${parallaxY}px)` }} aria-hidden="true">
-            <span className="tg-blob b1" />
-            <span className="tg-blob b2" />
-            <span className="tg-blob b3" />
-          </div>
-          <div className="tg-hero-vignette" aria-hidden="true" />
           <div className="tg-hero-inner">
-            <span className="tg-eyebrow"><span className="grad-text">✦ AI-verified Indian food ordering</span></span>
+            <span className="tg-kicker"><span className="tg-kicker-dot" aria-hidden="true" />Verified menus · Live MCP</span>
             <h1 className="tg-hero-title">
-              <span className="w w0">Cravings,</span>
-              <span className="w w-verified w1">verified</span>
-              <span className="w w2">&amp;</span>
-              <span className="w w3">delivered.</span>
+              Cravings, <span className="accent-word">verified</span> &amp; delivered.
             </h1>
             <p className="tg-hero-sub">Order in English, Hinglish, or live voice. Every dish is checked against your diet, allergies, spice preference, and budget before checkout.</p>
 
@@ -609,7 +648,7 @@ function App() {
               <span className="tg-stats-sep">·</span>
               <span><strong>{dishCount.toLocaleString()}</strong> Verified Dishes</span>
               <span className="tg-stats-sep">·</span>
-              <span><strong className="grad-text">Live MCP</strong></span>
+              <span><strong className="accent-word">Live MCP</strong></span>
             </div>
           </div>
         </section>
@@ -619,7 +658,7 @@ function App() {
             <div className="wizard-card">
               <div className="wizard-head">
                 <div>
-                  <span className="eyebrow grad-text">Personalize your search</span>
+                  <span className="wizard-kicker">Personalize your search</span>
                   <h2>A few details, then we’ll find your meal.</h2>
                 </div>
                 {profile && <button type="button" className="icon-close" aria-label="Close profile editor" onClick={() => setShowWizard(false)}>×</button>}
@@ -711,7 +750,7 @@ function App() {
                   }}>Continue</button>
                 ) : (
                   <button type="button" className="btn-primary" disabled={saveState !== 'idle'} onClick={() => startSession()}>
-                    {saveState === 'saving' ? <><span className="spinner" /> Saving…</> : saveState === 'saved' ? 'Preferences saved ✓' : 'Find my meal ✦'}
+                    {saveState === 'saving' ? <><span className="spinner" /> Saving…</> : saveState === 'saved' ? 'Preferences saved ✓' : 'Find my meal'}
                   </button>
                 )}
               </div>
@@ -763,8 +802,8 @@ function App() {
                   return (
                     <article className="rest-card reveal" key={r.id}>
                       <div className="rest-media">
-                        <img className="rest-photo" src={getFoodImage(lead?.name, r.cuisine)} alt={`${r.name} — ${r.cuisine}`} loading="lazy" />
-                        {idx % 2 === 0 && <span className="offer-ribbon">50% OFF up to ₹100</span>}
+                        <img className="rest-photo" src={restaurantImageMap.get(r.id) || getFoodImage(lead?.name, r.cuisine)} alt={`${r.name} — ${r.cuisine}`} loading="lazy" />
+                        {idx % 3 === 0 && <span className="offer-tag">Flat ₹100 OFF</span>}
                         <span className="veg-corner"><span className={`veg-sq ${lead?.veg_type === 'nonveg' ? 'nonveg' : lead?.veg_type === 'egg' ? 'egg' : ''}`}><i /></span></span>
                       </div>
                       <div className="rest-body">
@@ -814,7 +853,9 @@ function App() {
               </div>
             ) : (
               <div className="empty-box">
-                <div aria-hidden="true">🍽️</div>
+                <div className="empty-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+                </div>
                 <h3>{profile ? 'No kitchens match these filters' : 'Personalize to browse verified kitchens'}</h3>
                 <p>{profile ? 'Try clearing a filter or ask Genie for a smart alternative.' : 'Set your city, diet, and allergies in the 3-step card above.'}</p>
                 <button type="button" className="btn-primary mt-12" onClick={() => profile ? setFilters({ vegOnly: false, spicy: false, budget: false, openNow: true }) : startSession()}>
@@ -830,7 +871,7 @@ function App() {
 
       <footer className="tg-footer">
         <div className="tg-footer-inner">
-          <div className="tg-logo"><span>twiggy</span>{' '}<span className="grad-text">genie</span></div>
+          <div className="tg-logo"><span className="tg-logo-mark" aria-hidden="true">T</span><span>twiggy</span>{' '}<span className="accent-word">genie</span></div>
           <nav className="tg-footer-links" aria-label="Footer">
             <a href="#top">Home</a>
             <a href="#listings">Restaurants</a>
@@ -842,7 +883,8 @@ function App() {
 
       {/* Floating Genie Chat Button */}
       <button type="button" className="genie-fab" aria-label="Open Genie chat" onClick={() => setChatOpen(true)}>
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.1 6.3L20.4 10l-6.3 2.1L12 18.4l-2.1-6.3L3.6 10l6.3-1.7L12 2z" /></svg>
+        <span className="genie-fab-dot" aria-hidden="true" />
+        <span>Ask Genie</span>
       </button>
 
       {/* Genie Chat Sheet */}
@@ -851,14 +893,14 @@ function App() {
           <button type="button" className="sheet-backdrop" aria-label="Close Genie chat" onClick={() => setChatOpen(false)} />
           <aside className="tg-sheet" role="dialog" aria-modal="true" aria-label="Genie chat">
             <div className="tg-sheet-head">
-              <div className="genie-orb" aria-hidden="true">✦<span className="genie-online" /></div>
+              <div className="genie-avatar" aria-hidden="true">G<span className="genie-online" /></div>
               <div><h3>Genie</h3><small>English · Hinglish · Voice</small></div>
               <button type="button" className="icon-close" aria-label="Close Genie chat" onClick={() => setChatOpen(false)}>×</button>
             </div>
             <div className="chat-scroll" aria-live="polite">
               {messages.filter(m => m.role === 'user' || m.text || m.results).map((m, i) => (
                 <div key={i} className={`chat-msg ${m.role}`}>
-                  {m.role === 'assistant' && <span className="chat-mini-orb" aria-hidden="true">✦</span>}
+                  {m.role === 'assistant' && <span className="chat-mini-avatar" aria-hidden="true">G</span>}
                   <div className="chat-bubble">
                     <div>{m.text}</div>
                     {m.toolSequence?.length > 0 && (
@@ -885,7 +927,7 @@ function App() {
                   </div>
                 </div>
               ))}
-              {busy && <div className="chat-msg assistant"><span className="chat-mini-orb" aria-hidden="true">✦</span><div className="chat-bubble"><span className="typing-dots"><i /><i /><i /></span></div></div>}
+              {busy && <div className="chat-msg assistant"><span className="chat-mini-avatar" aria-hidden="true">G</span><div className="chat-bubble"><span className="typing-dots"><i /><i /><i /></span></div></div>}
             </div>
 
             {voiceStatus === 'listening' && (
@@ -965,12 +1007,14 @@ function App() {
                       Place simulated order · ₹{cart.total_inr}
                     </button>
                   )}
-                  <small style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: 11 }}>Simulated order — no payment or delivery.</small>
+                  <small className="txt-center-xs">Simulated order — no payment or delivery.</small>
                 </div>
               </>
             ) : (
-              <div className="empty-box" style={{ marginTop: 48 }}>
-                <div aria-hidden="true">🛍️</div>
+              <div className="empty-box empty-cart-wrap">
+                <div className="empty-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6" /></svg>
+                </div>
                 <h3>Your cart is empty</h3>
                 <p>Add dishes from verified kitchens or ask Genie.</p>
               </div>
@@ -989,7 +1033,7 @@ function App() {
             </svg>
             <h2>Order placed!</h2>
             <p>Reference <strong>{order.order_id}</strong> · Status: <strong>{order.status}</strong></p>
-            <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Simulated order — no payment or delivery.</p>
+            <p className="txt-muted-xs">Simulated order — no payment or delivery.</p>
             <div className="confirm-actions">
               <button type="button" className="btn-ghost" onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}`)); } catch (e) { showToast(e.message); } }}>Refresh tracking</button>
               <button type="button" className="btn-ghost" onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}/cancel`, { method: 'POST', body: JSON.stringify({}) })); } catch (e) { showToast(e.message); } }}>Cancel order</button>
