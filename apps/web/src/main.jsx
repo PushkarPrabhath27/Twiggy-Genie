@@ -43,8 +43,8 @@ async function readChatStream(response, onEvent) {
   }
 }
 
-function useCountUp(target, duration = 800) {
-  const [value, setValue] = useState(0);
+function useCountUpAll(targets, duration = 800) {
+  const [values, setValues] = useState(targets.map(() => 0));
   const started = useRef(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -56,15 +56,16 @@ function useCountUp(target, duration = 800) {
       const start = performance.now();
       const tick = now => {
         const p = Math.min(1, (now - start) / duration);
-        setValue(Math.round(target * (1 - Math.pow(1 - p, 3))));
+        const ease = 1 - Math.pow(1 - p, 3);
+        setValues(targets.map(t => Math.round(t * ease)));
         if (p < 1) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
-    }, { threshold: 0.15 });
+    }, { threshold: 0.1 });
     obs.observe(el);
     return () => obs.disconnect();
-  }, [target, duration]);
-  return [ref, value];
+  }, []);
+  return [ref, values];
 }
 
 function GroupPanel({ api, onCartChanged }) {
@@ -201,8 +202,7 @@ function App() {
   const wizardRef = useRef(null);
   const prevCartCount = useRef(0);
 
-  const [statRef, restCount] = useCountUp(120, 800);
-  const [, dishCount] = useCountUp(3000, 800);
+  const [statRef, [restCount, dishCount]] = useCountUpAll([120, 3000], 800);
 
   function showToast(msg) {
     setToast(msg);
@@ -682,7 +682,7 @@ function App() {
                     <span className="slider-bubble" style={{ left: `${sliderPct}%` }}>₹{form.budget}</span>
                     <label htmlFor="wizard-budget" className="sr-only">Budget in rupees</label>
                     <input id="wizard-budget" className="tg-range" type="range" min="100" max="1000" step="50" value={form.budget} onChange={e => setForm({ ...form, budget: Number(e.target.value) })} />
-                    <div className="slider-ticks"><span>₹100</span><span>₹300</span><span>₹500</span><span>₹700</span><span>₹1000</span></div>
+                    <div className="slider-ticks"><span>₹100</span><span>₹300</span><span>₹500</span><span>₹700</span><span>₹900</span><span>₹1000</span></div>
                   </div>
                 )}
               </div>
