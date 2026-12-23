@@ -4,11 +4,20 @@ import './style.css';
 
 const API = import.meta.env.VITE_API_URL || '';
 const ORDER_STEPS = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'];
+const VIZ_BAR_COUNT = 22;
 
-/* Minimal 1.5px-stroke monochrome icons (no emoji clutter) */
+const CATEGORIES = [
+  { label: 'Spicy & Bold', sub: 'Under ₹300', badge: 'c1', glyph: '🔥', prompt: 'Spicy veg under ₹300, no peanuts, 30 min' },
+  { label: 'Jain Friendly', sub: 'Pure verified', badge: 'c2', glyph: '🌿', prompt: 'Something Jain' },
+  { label: 'Quick Bites', sub: 'Fast ETA', badge: 'c3', glyph: '⚡', prompt: 'Show me quick meals' },
+  { label: 'Biryani', sub: 'Classic feasts', badge: 'c4', glyph: '🍛', prompt: 'chicken biryani for two' },
+  { label: 'Sweet Treats', sub: 'Desserts', badge: 'c5', glyph: '🍮', prompt: 'a dessert under 150' },
+  { label: 'Gluten Free', sub: 'Safe filtered', badge: 'c6', glyph: '✓', prompt: 'jain food, gluten free' },
+];
+
 const Icon = {
   Logo: () => (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M4 11h16" />
       <path d="M6 11a6 6 0 0 1 12 0" />
       <path d="M12 5V3" />
@@ -16,18 +25,18 @@ const Icon = {
     </svg>
   ),
   Pin: () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
       <circle cx="12" cy="10" r="3" />
     </svg>
   ),
   ChevronDown: () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="m6 9 6 6 6-6" />
     </svg>
   ),
   Mic: () => (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
       <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
       <line x1="12" x2="12" y1="19" y2="22" />
@@ -35,17 +44,17 @@ const Icon = {
   ),
   Stop: () => (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <rect x="6" y="6" width="12" height="12" rx="2" />
+      <rect x="6" y="6" width="12" height="12" rx="2.5" />
     </svg>
   ),
   Send: () => (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 19V5" />
       <path d="m5 12 7-7 7 7" />
     </svg>
   ),
   Bag: () => (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
       <path d="M3 6h18" />
       <path d="M16 10a4 4 0 0 1-8 0" />
@@ -101,6 +110,33 @@ function OrderStepper({ status }) {
   );
 }
 
+/** ChatGPT/Gemini-style live audio visualizer shown while recording. */
+function VoiceVisualizer({ transcript, levels, seconds }) {
+  const mins = Math.floor(seconds / 60);
+  const secs = String(seconds % 60).padStart(2, '0');
+  const hasRealLevels = Array.isArray(levels) && levels.some(v => v > 0.05);
+  return (
+    <div className="voice-visualizer" aria-live="polite">
+      <div className="viz-top">
+        <span className="viz-live"><i className="viz-rec-dot" aria-hidden="true" />Listening live…</span>
+        <span className="viz-timer">{mins}:{secs}</span>
+      </div>
+      <div className="viz-bars" aria-hidden="true">
+        {Array.from({ length: VIZ_BAR_COUNT }).map((_, i) => {
+          const h = hasRealLevels ? Math.round(8 + (levels[i] ?? 0) * 38) : undefined;
+          const style = hasRealLevels
+            ? { height: `${h}px`, animation: 'none' }
+            : { height: `${14 + ((i * 11) % 28)}px`, animationDelay: `${(i % 7) * 0.11}s` };
+          return <span className="viz-bar" key={i} style={style} />;
+        })}
+      </div>
+      <p className="viz-transcript">
+        {transcript ? transcript : <em>Speak naturally — I’ll keep listening until you tap Stop.</em>}
+      </p>
+    </div>
+  );
+}
+
 async function readChatStream(response, onEvent) {
   if (!response.body) throw new Error('Streaming is unavailable in this browser.');
   const reader = response.body.getReader();
@@ -125,8 +161,8 @@ function MatchFacts({ dish }) {
   return (
     <div className="why-fit">
       <b>Why this fits</b>
-      <span>{facts ? `${facts.city} · ${facts.restaurant_open ? 'Open' : 'Closed'} · ${facts.requested_diet}` : 'Verified catalogue result'} · ₹{facts?.total_for_quantity_inr ?? dish.price_inr}{facts?.max_price_inr != null ? ` ≤ ₹${facts.max_price_inr}` : ''} · {dish.eta_minutes} min ({dish.prep_minutes} prep + {dish.eta_minutes - dish.prep_minutes} travel)</span>
-      <span>{facts?.requested_exclusions?.length ? `Excluded: ${facts.requested_exclusions.join(', ')} · ` : ''}{dish.allergens?.length ? `Listed allergens: ${dish.allergens.join(', ')}` : 'No listed allergens'} · Cross-contact unknown</span>
+      <span>{facts ? `${facts.city} · ${facts.restaurant_open ? 'Open' : 'Closed'} · ${facts.requested_diet}` : 'Verified catalogue result'} · {dish.prep_minutes}m prep + {dish.eta_minutes - dish.prep_minutes}m travel</span>
+      <span>{facts?.requested_exclusions?.length ? `Excluded: ${facts.requested_exclusions.join(', ')} · ` : ''}{dish.allergens?.length ? `Lists: ${dish.allergens.join(', ')}` : 'No listed allergens'} · Cross-contact unknown</span>
     </div>
   );
 }
@@ -145,31 +181,37 @@ function ResultCards({ results, onAdd, adding }) {
   }
   return (
     <div className="result-list" aria-label="Matching meals">
-      {dishes.slice(0, 3).map(({ restaurant, dish }) => {
+      {dishes.slice(0, 3).map(({ restaurant, dish }, index) => {
         const id = dish.dish_id || dish.id;
+        const tag = index === 0 ? 'Top Pick' : dish.jain_friendly ? 'Jain Safe' : dish.spice_level >= 4 ? 'Spicy' : 'Verified';
         return (
           <article className="result-card" key={id}>
-            <div className="result-top">
+            <div className={`dish-banner t${index % 3}`}>
+              <div className="dish-banner-top">
+                <span className="dish-tag">{tag}</span>
+                <span className="dish-rating-pill">★ {dish.rating ?? restaurant.rating ?? '—'}</span>
+              </div>
+              <div className="dish-banner-bottom">
+                <span className="dish-eta-pill">{dish.eta_minutes} min</span>
+                <span className="dish-price-float">₹{dish.price_inr}</span>
+              </div>
+            </div>
+            <div className="dish-body">
               <div className="result-rest">
                 <DietMark type={dish.veg_type} />
                 <span className="eyebrow">{restaurant.name} · {restaurant.id}</span>
               </div>
-              <span className="result-rating">★ {dish.rating ?? restaurant.rating ?? '—'}</span>
-            </div>
-            <div className="result-head">
               <h3>{dish.name}</h3>
-              <span className="result-price">₹{dish.price_inr}</span>
+              <div className="result-facts">
+                <span>{dish.veg_type === 'veg' ? 'Vegetarian' : dish.veg_type}{dish.jain_friendly ? ' · Jain' : ''}</span>
+                <SpicePips level={dish.spice_level} />
+              </div>
+              <MatchFacts dish={dish} />
+              <button className="add-result" disabled={adding === id} onClick={() => onAdd(dish)}>
+                {adding === id ? 'Adding…' : `Add · ₹${dish.price_inr}`}
+                <span>{id}</span>
+              </button>
             </div>
-            <div className="result-facts">
-              <span>{dish.eta_minutes} min ETA</span>
-              <span>{dish.veg_type === 'veg' ? 'Vegetarian' : dish.veg_type}{dish.jain_friendly ? ' · Jain' : ''}</span>
-              <SpicePips level={dish.spice_level} />
-            </div>
-            <MatchFacts dish={dish} />
-            <button className="add-result" disabled={adding === id} onClick={() => onAdd(dish)}>
-              {adding === id ? 'Adding…' : `Add · ₹${dish.price_inr}`}
-              <span>Dish {id}</span>
-            </button>
           </article>
         );
       })}
@@ -325,23 +367,79 @@ function App() {
   const [voiceSupported, setVoiceSupported] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState('idle');
   const [voiceMessage, setVoiceMessage] = useState('');
+  const [voiceSeconds, setVoiceSeconds] = useState(0);
+  const [vizLevels, setVizLevels] = useState([]);
   const [speechSupported, setSpeechSupported] = useState(false);
   const [speechMuted, setSpeechMuted] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+
   const recognitionRef = useRef(null);
   const voiceUserStoppedRef = useRef(false);
   const voiceBaseTextRef = useRef('');
   const voiceFinalRef = useRef('');
   const voiceErrorRef = useRef(false);
+  const audioCtxRef = useRef(null);
+  const mediaStreamRef = useRef(null);
+  const rafRef = useRef(null);
   const cartTriggerRef = useRef(null);
   const cartCloseRef = useRef(null);
   const cartPanelRef = useRef(null);
 
+  function stopVisualizerAudio() {
+    if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
+    mediaStreamRef.current?.getTracks().forEach(track => track.stop());
+    mediaStreamRef.current = null;
+    if (audioCtxRef.current) { audioCtxRef.current.close().catch(() => {}); audioCtxRef.current = null; }
+    setVizLevels([]);
+  }
+
+  async function startVisualizerAudio() {
+    if (!navigator.mediaDevices?.getUserMedia || !(window.AudioContext || window.webkitAudioContext)) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (voiceUserStoppedRef.current) { stream.getTracks().forEach(t => t.stop()); return; }
+      mediaStreamRef.current = stream;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 64;
+      source.connect(analyser);
+      const bins = new Uint8Array(analyser.frequencyBinCount);
+      const tick = () => {
+        if (!audioCtxRef.current) return;
+        analyser.getByteFrequencyData(bins);
+        const next = Array.from({ length: VIZ_BAR_COUNT }, (_, i) => {
+          const idx = Math.floor((i / VIZ_BAR_COUNT) * bins.length);
+          return bins[idx] / 255;
+        });
+        setVizLevels(next);
+        rafRef.current = requestAnimationFrame(tick);
+      };
+      rafRef.current = requestAnimationFrame(tick);
+    } catch {
+      /* Gracefully fall back to CSS equalizer animation. */
+    }
+  }
+
   useEffect(() => {
     setVoiceSupported(Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
     setSpeechSupported(Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance));
-    return () => { recognitionRef.current?.abort(); recognitionRef.current = null; window.speechSynthesis?.cancel(); };
+    return () => {
+      voiceUserStoppedRef.current = true;
+      recognitionRef.current?.abort();
+      recognitionRef.current = null;
+      stopVisualizerAudio();
+      window.speechSynthesis?.cancel();
+    };
   }, []);
+
+  useEffect(() => {
+    if (voiceStatus !== 'listening') { setVoiceSeconds(0); return; }
+    const timer = setInterval(() => setVoiceSeconds(s => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [voiceStatus]);
 
   function stopSpeech() { window.speechSynthesis?.cancel(); setSpeaking(false); }
   function stopVoiceSession(message = 'Recording stopped. Review the text before sending.') {
@@ -349,6 +447,7 @@ function App() {
     const active = recognitionRef.current;
     recognitionRef.current = null;
     try { active?.stop(); } catch { /* Already stopped. */ }
+    stopVisualizerAudio();
     setVoiceStatus('review');
     setVoiceMessage(message);
   }
@@ -384,6 +483,7 @@ function App() {
     const previous = recognitionRef.current;
     recognitionRef.current = null;
     try { previous?.abort(); } catch { /* Already stopped. */ }
+    stopVisualizerAudio();
 
     const recognition = new Recognition();
     recognitionRef.current = recognition;
@@ -421,8 +521,9 @@ function App() {
     recognition.onerror = event => {
       if (recognitionRef.current !== recognition || event.error === 'aborted') return;
       const code = event.error;
-      if (code === 'no-speech') return; // Keep listening across pauses until user stops.
+      if (code === 'no-speech') return;
       voiceErrorRef.current = true;
+      stopVisualizerAudio();
       setVoiceStatus('error');
       if (code === 'not-allowed' || code === 'service-not-allowed') setVoiceMessage('Microphone access was denied. Allow it in your browser or type your request.');
       else if (code === 'audio-capture') setVoiceMessage('No microphone was found. Connect one or type your request.');
@@ -432,7 +533,6 @@ function App() {
     recognition.onend = () => {
       if (recognitionRef.current !== recognition) return;
       if (!voiceUserStoppedRef.current && !voiceErrorRef.current) {
-        // Carry over finalized text across browser auto-restart boundaries.
         voiceBaseTextRef.current = [voiceBaseTextRef.current, voiceFinalRef.current].filter(Boolean).join(' ').trim();
         voiceFinalRef.current = '';
         lastSessionText = '';
@@ -440,10 +540,11 @@ function App() {
           recognition.start();
           return;
         } catch {
-          // Fall through to review state if the browser refuses restart.
+          // Fall through if browser blocks restart.
         }
       }
       recognitionRef.current = null;
+      stopVisualizerAudio();
       if (!voiceErrorRef.current) {
         setVoiceStatus('review');
         setVoiceMessage(voiceBaseTextRef.current || text.trim() ? 'Voice text is ready. Review and edit it before sending.' : 'No words were captured. Try again or type your request.');
@@ -453,8 +554,10 @@ function App() {
       recognition.start();
       setVoiceStatus('listening');
       setVoiceMessage('Listening… keep speaking, or tap Stop recording when done.');
+      startVisualizerAudio();
     } catch {
       recognitionRef.current = null;
+      stopVisualizerAudio();
       setVoiceStatus('error');
       setVoiceMessage('Voice input could not start. Please type your request.');
     }
@@ -494,7 +597,7 @@ function App() {
         if (!response.ok) return;
         const current = await response.json();
         setOrder(previous => previous?.order_id === orderId ? current : previous);
-      } catch { /* Keep the last known state; manual refresh remains available. */ }
+      } catch { /* Keep the last known state. */ }
     }, 2500);
     return () => clearInterval(timer);
   }, [token, order?.order_id, order?.status]);
@@ -604,6 +707,23 @@ function App() {
         </button>
       </header>
 
+      <section className="hero-band" inert={cartOpen || undefined}>
+        <div className="hero-inner">
+          <span className="hero-pill"><i className="hero-pill-dot" aria-hidden="true" />120 Restaurants · 3,000 Verified Dishes · Live MCP</span>
+          <h1>Cravings, <em>verified & delivered.</em></h1>
+          <p>Order in English, Hinglish, or live voice. Every dish is checked against your diet, allergies, spice preference, and budget before checkout.</p>
+          <div className="category-strip" aria-label="Quick categories">
+            {CATEGORIES.map(cat => (
+              <button type="button" className="cat-tile" key={cat.label} onClick={() => send(cat.prompt)}>
+                <span className={`cat-badge ${cat.badge}`} aria-hidden="true">{cat.glyph}</span>
+                <span>{cat.label}</span>
+                <small>{cat.sub}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {profile && editingProfile && <ProfileEditor profile={profile} onSave={saveProfile} onClose={() => setEditingProfile(false)} inert={cartOpen || undefined} />}
 
       {!profile && (
@@ -625,18 +745,6 @@ function App() {
 
       <div className="layout">
         <section className="conversation" inert={cartOpen || undefined} aria-label="Genie conversation">
-          <div className="heading">
-            <span className="eyebrow">Meal assistant</span>
-            <h1>What are you <em>in the mood for?</em></h1>
-            <p>Tell me your budget, spice level, or allergies. Every pick shows its verified facts.</p>
-          </div>
-
-          <div className="chips" aria-label="Try a suggestion">
-            {['Spicy veg under ₹300, no peanuts, 30 min', 'Something Jain', 'Show me quick meals'].map(x => (
-              <button key={x} onClick={() => send(x)}>{x} <span>↗</span></button>
-            ))}
-          </div>
-
           <div className="messages" aria-live="polite">
             {messages.map((m, i) => (
               <article key={i} className={`message ${m.role}`}>
@@ -653,6 +761,8 @@ function App() {
           </div>
 
           <div className="composer-dock">
+            {voiceStatus === 'listening' && <VoiceVisualizer transcript={text} levels={vizLevels} seconds={voiceSeconds} />}
+
             <div className="speech-controls">
               <button type="button" aria-label={speaking ? 'Stop spoken summary' : 'Speak latest reply'} disabled={!speechSupported || speechMuted || busy} onClick={speakSummary}>
                 {speaking ? 'Stop speaking' : 'Read reply aloud'}
@@ -667,7 +777,7 @@ function App() {
 
             <form className="composer" onSubmit={e => { e.preventDefault(); send(); }}>
               <label className="sr-only" htmlFor="prompt">Tell Genie what you’d like</label>
-              <input id="prompt" value={text} onChange={e => setText(e.target.value)} placeholder="Ask in English or Hinglish…" />
+              <input id="prompt" value={text} onChange={e => setText(e.target.value)} placeholder="Ask in English, Hinglish, or tap the mic…" />
               <button
                 type="button"
                 className={`voice-button ${voiceStatus === 'listening' ? 'recording' : ''}`}
@@ -700,66 +810,67 @@ function App() {
             <span className="count">{cart?.lines?.length || 0}</span>
             <button ref={cartCloseRef} className="mobile-cart-close" aria-label="Close order summary" onClick={() => setCartOpen(false)}>×</button>
           </div>
-
-          {cart?.lines?.length ? (
-            <>
-              <div className="cart-lines">
-                {cart.lines.map(line => (
-                  <div className="cart-line" key={line.dish_id}>
-                    <div>
-                      <b>{line.name || line.dish_id}</b>
-                      <small>{line.restaurant_name || ''} · Qty {line.quantity}</small>
+          <div className="order-body">
+            {cart?.lines?.length ? (
+              <>
+                <div className="cart-lines">
+                  {cart.lines.map(line => (
+                    <div className="cart-line" key={line.dish_id}>
+                      <div>
+                        <b>{line.name || line.dish_id}</b>
+                        <small>{line.restaurant_name || ''} · Qty {line.quantity}</small>
+                      </div>
+                      <strong>₹{line.price_inr * line.quantity}</strong>
                     </div>
-                    <strong>₹{line.price_inr * line.quantity}</strong>
+                  ))}
+                </div>
+                <div className="cart-total">
+                  <b>Total</b>
+                  <b>₹{cart.total_inr}</b>
+                  <small>ETA {cart.eta_minutes} min</small>
+                </div>
+                {cart.blockers?.length > 0 && <p role="alert" className="error">{cart.blockers.join(', ')}</p>}
+                <button className="checkout active" disabled={!token || busy} onClick={async () => { try { setPreview(await api('/api/orders/preview', { method: 'POST', body: JSON.stringify({}) })); } catch (e) { setError(e.message); } }}>
+                  Preview order <span>₹{cart.total_inr}</span>
+                </button>
+                {preview && (
+                  <div className={`preview ${preview.code === 'SECOND_CONFIRMATION_REQUIRED' ? 'high-value' : ''}`}>
+                    <b>{preview.code === 'SECOND_CONFIRMATION_REQUIRED' ? 'High-value order: confirm again' : 'Review before you approve'}</b>
+                    <small>{preview.expires_at ? `Expires ${new Date(preview.expires_at).toLocaleTimeString()}` : 'Second approval required above ₹2,000'}</small>
+                    <button className="checkout active" onClick={async () => { try { const result = await api('/api/orders', { method: 'POST', body: JSON.stringify({ confirmation_id: preview.confirmation_id }) }); if (result.code === 'SECOND_CONFIRMATION_REQUIRED') { setPreview(result); return; } setOrder(result); setPreview(null); await refreshCart(); } catch (e) { setError(e.message); } }}>
+                      Place order · ₹{preview.total_inr}
+                    </button>
                   </div>
-                ))}
-              </div>
-              <div className="cart-total">
-                <b>Total</b>
-                <b>₹{cart.total_inr}</b>
-                <small>ETA {cart.eta_minutes} min</small>
-              </div>
-              {cart.blockers?.length > 0 && <p role="alert" className="error">{cart.blockers.join(', ')}</p>}
-              <button className="checkout active" disabled={!token || busy} onClick={async () => { try { setPreview(await api('/api/orders/preview', { method: 'POST', body: JSON.stringify({}) })); } catch (e) { setError(e.message); } }}>
-                Preview order <span>₹{cart.total_inr}</span>
-              </button>
-              {preview && (
-                <div className={`preview ${preview.code === 'SECOND_CONFIRMATION_REQUIRED' ? 'high-value' : ''}`}>
-                  <b>{preview.code === 'SECOND_CONFIRMATION_REQUIRED' ? 'High-value order: confirm again' : 'Review before you approve'}</b>
-                  <small>{preview.expires_at ? `Expires ${new Date(preview.expires_at).toLocaleTimeString()}` : 'Second approval required above ₹2,000'}</small>
-                  <button className="checkout active" onClick={async () => { try { const result = await api('/api/orders', { method: 'POST', body: JSON.stringify({ confirmation_id: preview.confirmation_id }) }); if (result.code === 'SECOND_CONFIRMATION_REQUIRED') { setPreview(result); return; } setOrder(result); setPreview(null); await refreshCart(); } catch (e) { setError(e.message); } }}>
-                    Place order · ₹{preview.total_inr}
-                  </button>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="empty-state">
-              <div className="empty-icon"><Icon.Bag /></div>
-              <h2>Your tray is empty</h2>
-              <p>Ask Genie for a meal or tap a suggestion. Verified picks appear here.</p>
-              <div className="promise">
-                <span className="promise-dot" aria-hidden="true" />
-                <div>
-                  <b>Rules stay enforced</b>
-                  <small>Diet, allergens, and budget are verified server-side.</small>
+                )}
+              </>
+            ) : (
+              <div className="empty-state">
+                <div className="empty-icon"><Icon.Bag /></div>
+                <h2>Your tray is empty</h2>
+                <p>Tap a category above or tell Genie what you’re craving. Verified picks land here.</p>
+                <div className="promise">
+                  <span className="promise-dot" aria-hidden="true" />
+                  <div>
+                    <b>Safety verified</b>
+                    <small>Diet, allergens, and budget are enforced server-side.</small>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {order && (
-            <div className="tracking">
-              <b>Order {order.order_id}</b>
-              <small>Status: {order.status}</small>
-              <OrderStepper status={order.status} />
-              <div className="tracking-actions">
-                <button onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}`)); } catch (e) { setError(e.message); } }}>Refresh tracking</button>
-                <button onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}/cancel`, { method: 'POST', body: JSON.stringify({}) })); } catch (e) { setError(e.message); } }}>Cancel order</button>
+            {order && (
+              <div className="tracking">
+                <b>Order {order.order_id}</b>
+                <small>Status: {order.status}</small>
+                <OrderStepper status={order.status} />
+                <div className="tracking-actions">
+                  <button onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}`)); } catch (e) { setError(e.message); } }}>Refresh tracking</button>
+                  <button onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}/cancel`, { method: 'POST', body: JSON.stringify({}) })); } catch (e) { setError(e.message); } }}>Cancel order</button>
+                </div>
               </div>
-            </div>
-          )}
-          <small className="tiny">No fees added · simulated checkout</small>
+            )}
+            <small className="tiny">No fees added · simulated checkout</small>
+          </div>
         </aside>
       </div>
     </main>
