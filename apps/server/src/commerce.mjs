@@ -1,6 +1,17 @@
 import { randomBytes, createHash } from "node:crypto";
 import { evaluateDish, haversineKm, quoteCart, travelMinutes } from "../../../packages/policy/src/policy.mjs";
 
+const DESSERT_TERMS = ["dessert", "gulab jamun", "chocolate brownie"];
+export function matchesQuery(dish, restaurant, rawQuery) {
+  if (rawQuery === undefined) return true;
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+  if (dish.dish_id.toLowerCase() === q || restaurant.id.toLowerCase() === q) return true;
+  const dishName = dish.name.toLowerCase();
+  const restName = restaurant.name.toLowerCase();
+  if (q === "dessert" || q === "desserts") return DESSERT_TERMS.some((term) => dishName.includes(term));
+  return dishName.includes(q) || restName.includes(q);
+}
 const cityLocations = {
   Bengaluru: { lat: 12.9716, lng: 77.5946 }, Mumbai: { lat: 19.076, lng: 72.8777 },
   Delhi: { lat: 28.6139, lng: 77.209 }, Hyderabad: { lat: 17.385, lng: 78.4867 },
@@ -136,7 +147,7 @@ export function createCommerce(pool) {
         (args.min_rating === undefined || menu.restaurant.rating >= args.min_rating) &&
         (args.max_price === undefined || dish.price_inr * (args.quantity ?? 1) <= args.max_price) &&
         (args.max_eta_minutes === undefined || dish.eta_minutes <= args.max_eta_minutes) &&
-        (args.query === undefined || dish.dish_id.toLowerCase() === args.query.toLowerCase() || menu.restaurant.id.toLowerCase() === args.query.toLowerCase() || dish.name.toLowerCase().includes(args.query.toLowerCase()) || menu.restaurant.name.toLowerCase().includes(args.query.toLowerCase())) &&
+        matchesQuery(dish, menu.restaurant, args.query) &&
         (args.max_spice_level === undefined || dish.spice_level <= args.max_spice_level) &&
         (args.min_spice_level === undefined || dish.spice_level >= args.min_spice_level)).map((dish) => ({
           ...dish,

@@ -302,3 +302,45 @@ test("make it two over cap preserves the cart and reports the exact doubled tota
   assert.equal(reply.cart?.total_inr, 272);
 });
 
+test("constrained meal requests preview safely while show-options stays read-only", async (t) => {
+  const calls = [];
+  const commerce = {
+    searchRestaurants: async (_user, args) => {
+      calls.push(["search_restaurants", args]);
+      if (args.query === "dessert") return { restaurants: [] };
+      return { restaurants: [{ id: "R001", name: "Jain Kitchen", dishes: [{ dish_id: "D0010", name: "Jain Dal", price_inr: 180 }] }] };
+    },
+    getMenu: async () => ({ dishes: [] }),
+    addToCart: async (_user, args) => { calls.push(["add_to_cart", args]); return { lines: [{ dish_id: "D0010", name: "Jain Dal", quantity: 1 }], total_inr: 180, eta_minutes: 20, blockers: [] }; },
+    viewCart: async () => ({ lines: [], total_inr: 0, eta_minutes: 0 }),
+    previewOrder: async () => { calls.push(["preview_order", {}]); return { lines: [{ dish_id: "D0010", name: "Jain Dal", quantity: 1 }], total_inr: 180, eta_minutes: 20, confirmation_id: "c12345678901234567890", stage: 1 }; },
+    placeOrder: async () => { throw new Error("Must never auto-place"); },
+    trackOrder: async () => ({}),
+    cancelOrder: async () => ({}),
+  };
+  const app = createMcpFastifyApp({ host: "127.0.0.1" });
+  mountMcp(app, { authenticateBearer: async (token) => token === "test-token" ? "user-one" : null, commerceForUser: async () => commerce });
+  await app.listen({ host: "127.0.0.1", port: 0 });
+  t.after(() => app.close());
+  const url = `http://127.0.0.1:${app.server.address().port}`;
+  const controller = createChatController({ mcpUrl: url });
+
+  calls.length = 0;
+  const meal = await controller({ userId: "user-one", token: "test-token", text: "get me a light jain lunch", conversationId: "jain-lunch" });
+  assert.equal(meal.state, "awaiting_approval");
+  assert.equal(calls.some(([name]) => name === "preview_order"), true);
+  assert.equal(calls.some(([name]) => name === "place_order"), false);
+
+  calls.length = 0;
+  const browse = await controller({ userId: "user-one", token: "test-token", text: "show options for a vegetarian dinner without dairy under 350", conversationId: "browse-only" });
+  assert.equal(browse.state, "choosing");
+  assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.operation !== "constraints_only"), false);
+  assert.equal(calls.some(([name]) => name === "preview_order"), false);
+
+  calls.length = 0;
+  const noDessert = await controller({ userId: "user-one", token: "test-token", text: "a dessert under 150", conversationId: "no-dessert" });
+  assert.equal(noDessert.state, "clarifying");
+  assert.equal(calls.filter(([name]) => name === "search_restaurants").length, 1);
+  assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.operation !== "constraints_only"), false);
+});
+

@@ -270,7 +270,7 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       const results = await call("search_restaurants", searchArgs);
       const candidates = results.restaurants ?? results.results ?? [];
       if (!candidates.length) {
-        if (searchArgs.query) {
+        if (searchArgs.query && searchArgs.query.toLowerCase() !== "dessert") {
           const { query, ...sameConstraints } = searchArgs;
           const alternatives = await call("search_restaurants", sameConstraints);
           const option = (alternatives.restaurants ?? alternatives.results ?? []).find((restaurant) => restaurant.dishes?.length)?.dishes[0];
@@ -278,9 +278,16 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         }
         return { reply: results.message ?? `I couldn’t verify a matching ${namedRestaurant ? "restaurant" : "meal"} under those constraints. Would you like to change one requirement?`, state: "clarifying", results };
       }
-      const delegatedChoice = /\border\s+something\b/i.test(turn) && !foodQuery && !namedRestaurant
-        && [parsed.requestDiet, parsed.exclusions.length > 0, Boolean(strictCap || inclusiveCap), Boolean(timeCap), spice !== undefined, Boolean(parsed.cuisine)].filter(Boolean).length >= 2;
-      if ((delegatedChoice || (/\border\b/i.test(turn) && foodQuery && !namedRestaurant && candidates.length === 1 && candidates[0].dishes?.length === 1)) && candidates[0].dishes?.[0]) {
+      const readOnlyBrowse = /\b(show|list|browse|what options|give me options|compare)\b/i.test(turn);
+      const constraintCount = [parsed.requestDiet, parsed.exclusions.length > 0, Boolean(strictCap || inclusiveCap), Boolean(timeCap), spice !== undefined, Boolean(parsed.cuisine), foodQuery === "dessert"].filter(Boolean).length;
+      const delegatedChoice = !dishId && !namedRestaurant && !readOnlyBrowse && (
+        (/\border\s+something\b/i.test(turn) && !foodQuery && constraintCount >= 2)
+        || (/\bget me\b/i.test(turn) && constraintCount >= 1)
+        || (!foodQuery && constraintCount >= 2)
+        || (foodQuery === "dessert" && constraintCount >= 2)
+        || (/\border\b/i.test(turn) && Boolean(foodQuery) && candidates.length === 1 && candidates[0].dishes?.length === 1)
+      );
+      if (delegatedChoice && candidates[0].dishes?.[0]) {
         const chosen = candidates[0].dishes[0];
         const quantity = parsed.quantity ?? 1;
         const cart = await call("add_to_cart", { dish_id: chosen.dish_id, quantity });
