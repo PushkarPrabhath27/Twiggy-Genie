@@ -114,3 +114,17 @@ test('speech synthesis unavailable leaves the text reply visible', async ({ page
   await expect(page.getByText('Spoken summaries unavailable in this browser.')).toBeVisible();
   await expect(page.getByText(/Namaste! Tell me what sounds good/)).toBeVisible();
 });
+
+test('voice reports specific network error and ignores stale recognition end events', async ({ page }) => {
+  await stubRecognition(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Start voice input' }).click();
+  await page.evaluate(() => {
+    window.__firstRecognition = window.__recognition;
+    window.__firstRecognition.onerror({ error: 'network' });
+  });
+  await expect(page.getByText(/Voice service is unavailable in this browser \(network error\)/)).toBeVisible();
+  await page.getByRole('button', { name: 'Start voice input' }).click();
+  await page.evaluate(() => { window.__firstRecognition.onend?.(); });
+  await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
+});

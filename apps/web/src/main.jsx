@@ -381,7 +381,7 @@ function App() {
     const recognition = new Recognition();
     recognitionRef.current = recognition;
     recognition.lang = 'en-IN';
-    recognition.continuous = false;
+    recognition.continuous = true;
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
     let acceptedResult = false;
@@ -392,12 +392,20 @@ function App() {
       if (spoken) setText(current => current.trim() ? `${current.trim()} ${spoken}` : spoken);
       setVoiceStatus('review');
       setVoiceMessage(spoken ? 'Voice text is ready. Review and edit it before sending.' : 'No words were captured. Try again or type your request.');
+      try { recognition.stop(); } catch { /* Already stopped. */ }
     };
     recognition.onerror = event => {
+      if (recognitionRef.current !== recognition || event.error === 'aborted') return;
       setVoiceStatus('error');
-      setVoiceMessage(event.error === 'not-allowed' || event.error === 'service-not-allowed' ? 'Microphone access was denied. Allow it in your browser or type your request.' : 'Voice input stopped. Please try again or type your request.');
+      const code = event.error;
+      if (code === 'not-allowed' || code === 'service-not-allowed') setVoiceMessage('Microphone access was denied. Allow it in your browser or type your request.');
+      else if (code === 'no-speech') setVoiceMessage('No speech detected. Speak clearly and try again, or type your request.');
+      else if (code === 'audio-capture') setVoiceMessage('No microphone was found. Connect one or type your request.');
+      else if (code === 'network') setVoiceMessage('Voice service is unavailable in this browser (network error). Try Chrome or Edge, or type your request.');
+      else setVoiceMessage(`Voice input stopped (${code || 'unknown'}). Please try again or type your request.`);
     };
     recognition.onend = () => {
+      if (recognitionRef.current !== recognition) return;
       setVoiceStatus(current => current === 'listening' ? 'idle' : current);
       setVoiceMessage(current => current.startsWith('Listening.') ? 'No words were captured. Try again or type your request.' : current);
     };
