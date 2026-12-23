@@ -18,7 +18,7 @@ Sensitivity checks are in `scripts/eval/test_scorer.py`. Run them with:
 python -m unittest discover -s scripts/eval -v
 ```
 
-Fifteen scorer and runner tests pass. They check rejection of false approval, unsafe orders, missing second approval, refusal of a feasible task, unknown rubric keys, missing observations and wrong observation types. These are test fixtures, not an official task result.
+Twenty-one scorer and runner tests pass locally. They check rejection of false approval, unsafe orders, missing second approval, refusal of a feasible task, unknown rubric keys, missing observations and wrong observation types. These are test fixtures, not an official task result.
 
 ## Blockers and next work
 
@@ -29,7 +29,7 @@ Fifteen scorer and runner tests pass. They check rejection of false approval, un
 - A later public run on `6962385` observed 40/40 with zero HTTP errors. The streaming runner measured 784.38 ms mean first visible response, 1,419.4 ms mean full-task HTTP time and 1.50 actual MCP calls per case. These are 40-case sample means; the strict outcome remains blocked. The run stores allowlisted tool names and short redacted replies in its ignored local JSONL.
 - On `9c1a50c`, the constrained delegated-order case moved from `choosing` to a ₹272 preview and then a persisted order after approval. The 40-case rerun observed 40/40 with zero HTTP errors and 12 provisional checks versus 11 before. Mean first-visible was 738.05 ms, mean full-task HTTP was 1,429.08 ms, and mean actual MCP calls was 1.57 per case. This is a before/after diagnostic, not a strict official score.
 - `scripts/holdout-search-intent.mjs` freezes 24 authored search prompts and compares deterministic extraction with the optional Groq planner under the same query grounding rule. The live model run stopped after 11 attempts due to a provider 429. It is a narrow search-intent diagnostic, not the required full-task model comparison.
-- A separate external MCP SDK smoke passed all eight tools, isolated identities, placement and cancellation. A pinned Inspector check covers tool discovery and two authenticated calls; the complete adversarial Inspector challenge remains pending.
+- A separate external MCP SDK smoke passed all eight tools, isolated identities, placement and cancellation. The expanded pinned Inspector 2.20.0 run passed all eight calls, cross-user order denial and allergen denial on the public service. Its hosted CI repetition is pending.
 - The raw archive is local and is excluded from Git; provide its path to the runner if it is moved.
 - Model identity, usage, cost, full-task latency, retries, tool counts, and strict outcomes remain unknown until measured from actual calls.
 
