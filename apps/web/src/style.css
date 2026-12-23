@@ -493,10 +493,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   .tg-header-inner { padding: 0 12px; gap: 6px; }
   .tg-logo { font-size: 16px; gap: 4px; }
   .tg-logo-badge { width: 14px; height: 14px; }
-  .tg-loc-pill { height: 32px; padding: 0 8px; font-size: 11px; max-width: 104px; overflow: hidden; text-overflow: ellipsis; }
-  .tg-loc-pill span:last-child { overflow: hidden; text-overflow: ellipsis; }
-  .tg-header-actions { gap: 5px; }
-  .btn-ghost { height: 34px; padding: 0 9px; font-size: 12px; }
+  .tg-loc-pill { display: none; }
+  .tg-header-actions { gap: 6px; }
+  .btn-ghost { height: 34px; padding: 0 10px; font-size: 12px; }
   .btn-cart { height: 34px; padding: 0 10px; font-size: 12px; gap: 5px; }
   .btn-cart svg { width: 14px; height: 14px; }
   .cart-badge { min-width: 18px; height: 18px; padding: 0 4px; font-size: 10px; }
