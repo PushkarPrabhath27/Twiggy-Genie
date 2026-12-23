@@ -236,3 +236,45 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   assert.equal(calls.some(([name]) => name === "place_order"), false);
 });
 
+test("milder swap proposes an eligible lower-spice variant without mutating the cart", async (t) => {
+  const calls = [];
+  const commerce = {
+    searchRestaurants: async () => ({ restaurants: [] }),
+    getMenu: async (_user, args) => {
+      calls.push(["get_menu", args]);
+      return {
+        restaurant: { id: "R025", name: "Kadai Corner", is_open: true },
+        dishes: [
+          { dish_id: "D0601", name: "Kadai Paneer", price_inr: 272, spice_level: 4, prep_minutes: 20, eligibility: { eligible: true } },
+          { dish_id: "D0604", name: "Kadai Paneer", price_inr: 272, spice_level: 3, prep_minutes: 18, eligibility: { eligible: true } },
+          { dish_id: "D0605", name: "Kadai Paneer", price_inr: 260, spice_level: 1, prep_minutes: 15, eligibility: { eligible: false } },
+        ],
+      };
+    },
+    addToCart: async (_user, args) => { calls.push(["add_to_cart", args]); return { lines: [], total_inr: 0, blockers: [] }; },
+    viewCart: async () => { calls.push(["view_cart", {}]); return { lines: [{ dish_id: "D0601", name: "Kadai Paneer", restaurant_id: "R025", price_inr: 272, quantity: 1 }], cart_version: 2, total_inr: 272, eta_minutes: 26 }; },
+    previewOrder: async () => ({ lines: [{ dish_id: "D0601", name: "Kadai Paneer", restaurant_id: "R025", price_inr: 272, quantity: 1 }], total_inr: 272, eta_minutes: 26, confirmation_id: "b12345678901234567890", stage: 1 }),
+    placeOrder: async (_user, args) => { calls.push(["place_order", args]); return { order_id: "order", status: "PLACED" }; },
+    trackOrder: async () => ({ order_id: "latest-order", status: "PLACED" }),
+    cancelOrder: async () => ({ status: "CANCELLED" }),
+  };
+  const app = createMcpFastifyApp({ host: "127.0.0.1" });
+  mountMcp(app, { authenticateBearer: async (token) => token === "test-token" ? "user-one" : null, commerceForUser: async () => commerce });
+  await app.listen({ host: "127.0.0.1", port: 0 });
+  t.after(() => app.close());
+  const url = `http://127.0.0.1:${app.server.address().port}`;
+  const controller = createChatController({ mcpUrl: url });
+  const turn = (text) => controller({ userId: "user-one", token: "test-token", text, conversationId: "milder-swap" });
+
+  await turn("place order");
+  calls.length = 0;
+  const milder = await turn("swap for something one spice level milder");
+  assert.equal(milder.state, "choosing");
+  assert.equal(milder.candidate?.dish_id, "D0604");
+  assert.match(milder.reply, /D0604/);
+  assert.match(milder.reply, /same price ₹272/);
+  assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.operation === "constraints_only"), true);
+  assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.operation !== "constraints_only"), false);
+  assert.equal(calls.some(([name]) => name === "place_order"), false);
+});
+

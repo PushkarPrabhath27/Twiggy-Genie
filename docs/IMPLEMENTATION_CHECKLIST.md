@@ -1,48 +1,41 @@
 # Implementation checklist
 
+Updated 2026-12-23. A checked item means the cited scope passed, not that its whole rubric category is complete. See [BUILD_STATUS](BUILD_STATUS.md), [TEST_RESULTS](TEST_RESULTS.md), and [HANDOFF](HANDOFF.md) for precise evidence and open tasks.
+
 ## M1 — identity and isolation
 
-- [x] Evaluation token route implemented in source (runtime verification pending)
-- [ ] Login/logout/session rotation and profile editing
-- [ ] Token revocation, expiry, owner-scoped reads and cross-user denial tests
+- [x] Evaluator token, account signup/login/logout, cookie CSRF, profile edits, token revocation and two-bearer isolation passed hosted/public checks.
+- [ ] Expiry, rate-limit identity at Render's proxy, and full retention checks remain.
 
 ## M2 — policy and commerce
 
-- [x] Pure dish/cart policy baseline
-- [x] Dataset integrity auditor
-- [ ] Real DB seed and repeated-seed preservation
-- [ ] Atomic cart edits, constraints persistence, preview snapshots and idempotency
-- [ ] Durable simulator, cancel/progression race and SSE replay
+- [x] Original dataset seeded twice in PostgreSQL CI; deterministic diet/allergen/price/ETA policy, transaction preview/placement, high-value double approval and lifecycle passed hosted tests.
+- [ ] Deterministic cancel/advance collision, advanced atomic swap and broader property checks remain.
 
 ## M3 — remote MCP
 
-- [x] Eight named tools registered in source
-- [x] Bearer middleware in source
-- [ ] HTTP client/Inspector round trip and all tool contracts
-- [ ] Auth denial, isolation, expiry, stale preview, replay and concurrency
+- [x] Eight bearer-authenticated Streamable HTTP tools passed direct SDK and pinned Inspector calls, including public owner/allergen denials.
+- [ ] Per-tool strict output schemas and further adversarial direct calls remain.
 
 ## M4 — Genie
 
-- [x] Deterministic MCP client controller baseline
-- [ ] Persistent multi-turn states, clarification and streaming events
-- [ ] Model adapter, real-model comparison and measured fallback
+- [x] Genie uses the real remote MCP path, streams replies, persists turn replay, handles selected edits and requires a later explicit approval. One live Groq search proposal succeeded.
+- [ ] Full typed planning, contextual swap, preference memory, provider comparison and model-side injection remain.
 
 ## M5 — web experience
 
-- [x] Responsive UI shell, onboarding and API adapter source
-- [x] Vite production bundle build
-- [ ] Live order flow, browser inspection, mobile/keyboard/a11y evidence
+- [x] Hosted browser purchase, responsive cart dialog, real cart captures, 13 current local group/voice/viewport browser checks and production build passed.
+- [ ] Live tracking progression, error/offline/long-label audit, complete accessibility, native voice and real group browser journey remain.
 
 ## M6 — evaluation
 
-- [x] Official case inventory and eight-key scorer groundwork
-- [x] Scorer sensitivity tests (6/6)
-- [ ] Authenticated live runner and JSONL traces for original scenarios
-- [ ] Honest aggregate, template macro-average and independent scorer sensitivity against real traces
+- [x] All 40 original cases were observed in public multi-turn diagnostics with zero HTTP errors; 21 independent scorer/runner unit tests passed locally.
+- [ ] Strict score remains `BLOCKED_INCOMPLETE_ORACLE`; paired model injection, reliable refusal/alternative judgment and full-task model/cost comparison remain.
 
 ## G1–G3 and bonuses
 
-- [ ] G1: repeatable seeded DB and clean install evidence (audit alone is partial)
-- [ ] G2: replay/race/double-confirmation tests
-- [ ] G3: Docker/CI/deployment and public repository timing verification
-- [ ] Hinglish, voice, time-aware suggestions, group ordering only after core checks
+- [x] G1 hash/CSV audit, original IDs, two hosted seeds and clean CI installation passed.
+- [x] G2 tested scope includes expiry, replay, price drift, 20-way single placement and high-value second approval.
+- [x] G3 public repository, Docker image, CI and live HTTPS web/MCP passed for earlier release revisions.
+- [ ] G2 remaining race/adversarial matrix and G3 current-revision deployment/release gate remain.
+- [ ] Hinglish is bounded and locally tested; voice input is locally tested with a stub. Group correction and UI are unverified in hosted CI. Time-aware suggestions, spoken summaries and full group experience remain.

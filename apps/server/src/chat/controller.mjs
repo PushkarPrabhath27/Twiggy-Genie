@@ -178,6 +178,24 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       }
 
       if (/\bsomething nice\b/i.test(turn)) return { reply: "Would you prefer a quick meal, something spicy, or a particular cuisine?", state: "clarifying", suggestions: ["Quick", "Spicy", "Choose cuisine"] };
+      if (/\b(?:milder|less spicy|kam teekha)\b/i.test(turn)) {
+        const cart = await call("view_cart");
+        if (cart.lines?.length !== 1) return { reply: "Which item should I check for a milder option?", state: "clarifying", cart };
+        const line = cart.lines[0];
+        if (!line.restaurant_id) return { reply: "I couldn’t verify the restaurant for that item. Please name the dish ID you want to compare.", state: "clarifying", cart };
+        const menu = await call("get_menu", { restaurant_id: line.restaurant_id });
+        const dishes = menu.dishes ?? [];
+        const current = dishes.find((dish) => dish.dish_id === line.dish_id);
+        if (!current || !Number.isInteger(current.spice_level)) return { reply: `I couldn’t verify the spice level for ${line.dish_id}.`, state: "clarifying", cart };
+        const eligibleMilder = dishes.filter((dish) => dish.dish_id !== line.dish_id && Number.isInteger(dish.spice_level) && dish.spice_level < current.spice_level && dish.eligibility?.eligible !== false);
+        const sameName = eligibleMilder.filter((dish) => dish.name?.toLowerCase() === line.name?.toLowerCase());
+        const pool = sameName.length ? sameName : eligibleMilder;
+        pool.sort((a, b) => Number(b.price_inr === line.price_inr) - Number(a.price_inr === line.price_inr) || b.spice_level - a.spice_level || a.price_inr - b.price_inr || a.dish_id.localeCompare(b.dish_id));
+        const candidate = pool[0];
+        if (!candidate) return { reply: `I couldn’t verify a milder eligible option at this restaurant. Your cart is unchanged.`, state: "editing", cart };
+        const priceNote = candidate.price_inr === line.price_inr ? `same price ₹${candidate.price_inr}` : `₹${candidate.price_inr}`;
+        return { reply: `Milder verified option: ${candidate.name} (${candidate.dish_id}), spice ${candidate.spice_level} instead of ${current.spice_level}, ${priceNote}. Your cart is unchanged; say “remove ${line.dish_id}” and “add ${candidate.dish_id}” if you’d like to switch.`, state: "choosing", cart, candidate };
+      }
       if (/\b(?:make it two|do kar do)\b/i.test(turn)) {
         const cart = await call("view_cart");
         if (cart.lines?.length !== 1) return { reply: "Which item should I make two?", state: "clarifying", cart };

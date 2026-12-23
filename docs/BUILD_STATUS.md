@@ -16,7 +16,7 @@ This is the persistent execution record. `Pending` means no implementation or ev
 | Bonus: Hinglish | Chat worker | Bounded local implementation verified | Authenticated MCP chat tests cover veg, strict budget, known and unknown allergen phrases, and quantity edit; `pnpm test` passed | Repeat in hosted CI and public browser/API |
 | Bonus: time-aware suggestions | Lead | Pending | — | After core flows pass |
 | Bonus: voice | UI | Locally verified conditional browser feature | Four mocked SpeechRecognition Playwright tests pass, web build passes; transcript is editable and never auto-sent | Verify native browser permission/transcription on deployed HTTPS app; accuracy remains unmeasured |
-| Bonus: group ordering | Commerce | Implemented, hosted DB verification pending | Local server suite passes 10, skips one PostgreSQL group integration test without DATABASE_URL | Push migration 0007 and require hosted CI integration test; no group UI yet |
+| Bonus: group ordering | Commerce + UI | Safety correction implemented locally; hosted DB and live flow pending | CI #43 passed initial migration 0007 and one group DB test; independent review found participant-policy/preview gaps. Correction adds 0008 and another DB test; current local server suite passes 10 with 2 DB skips, group UI stub tests 2/2 pass | Push correction, require hosted PostgreSQL regression and real two-browser flow before claiming bonus |
 
 ## Current blockers
 

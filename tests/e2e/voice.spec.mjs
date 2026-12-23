@@ -11,6 +11,18 @@ async function stubRecognition(page) {
   });
 }
 
+async function stubSpeech(page) {
+  await page.addInitScript(() => {
+    window.__spoken = [];
+    window.__cancelled = 0;
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
+      speak(utterance) { window.__spoken.push(utterance.text); },
+      cancel() { window.__cancelled += 1; },
+    } });
+  });
+}
+
 test('voice transcript stays editable until explicit send', async ({ page }) => {
   await stubRecognition(page);
   await page.goto('/');
@@ -60,4 +72,45 @@ test('opening the mobile order dialog stops an active recording', async ({ page 
   await page.getByRole('button', { name: /View order/ }).click();
   expect(await page.evaluate(() => window.__speechStopped)).toBe(true);
   await expect(page.getByRole('dialog', { name: 'Order summary' })).toBeVisible();
+});
+
+test('spoken reply is opt-in and cancels on recognition or send', async ({ page }) => {
+  await stubRecognition(page);
+  await stubSpeech(page);
+  await page.goto('/');
+  expect(await page.evaluate(() => window.__spoken)).toEqual([]);
+  await page.getByRole('button', { name: 'Speak latest reply' }).click();
+  expect(await page.evaluate(() => window.__spoken.length)).toBe(1);
+  await expect(page.getByRole('button', { name: 'Stop spoken summary' })).toBeVisible();
+  await page.getByRole('button', { name: 'Start voice input' }).click();
+  expect(await page.evaluate(() => window.__cancelled)).toBeGreaterThan(0);
+  await expect(page.getByRole('button', { name: 'Speak latest reply' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop recording' }).click();
+  await page.getByRole('button', { name: 'Speak latest reply' }).click();
+  const beforeSend = await page.evaluate(() => window.__cancelled);
+  await page.getByRole('textbox', { name: 'Tell Genie what you’d like' }).fill('dosa');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  expect(await page.evaluate(() => window.__cancelled)).toBeGreaterThan(beforeSend);
+  expect(await page.evaluate(() => window.__spoken.length)).toBe(2);
+});
+
+test('mute and unsupported speech keep text available', async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Mute spoken summaries' }).click();
+  await expect(page.getByRole('button', { name: 'Unmute spoken summaries' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Speak latest reply' })).toBeDisabled();
+  expect(await page.evaluate(() => window.__spoken)).toEqual([]);
+  await expect(page.getByText(/Namaste! Tell me what sounds good/)).toBeVisible();
+  await page.getByRole('button', { name: 'Unmute spoken summaries' }).click();
+  await page.getByRole('button', { name: 'Speak latest reply' }).click();
+  expect(await page.evaluate(() => window.__spoken.length)).toBe(1);
+});
+
+test('speech synthesis unavailable leaves the text reply visible', async ({ page }) => {
+  await page.addInitScript(() => { window.SpeechSynthesisUtterance = undefined; });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Speak latest reply' })).toBeDisabled();
+  await expect(page.getByText('Spoken summaries unavailable in this browser.')).toBeVisible();
+  await expect(page.getByText(/Namaste! Tell me what sounds good/)).toBeVisible();
 });
