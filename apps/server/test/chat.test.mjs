@@ -342,5 +342,10 @@ test("constrained meal requests preview safely while show-options stays read-onl
   assert.equal(noDessert.state, "clarifying");
   assert.equal(calls.filter(([name]) => name === "search_restaurants").length, 1);
   assert.equal(calls.some(([name, args]) => name === "add_to_cart" && args.operation !== "constraints_only"), false);
+
+  const openEnded = await controller({ userId: "user-one", token: "test-token", text: "something nice", conversationId: "time-aware" });
+  assert.equal(openEnded.state, "clarifying");
+  assert.equal(openEnded.time_context?.timezone, "Asia/Kolkata");
+  assert.match(openEnded.reply, /Asia\/Kolkata/);
 });
 

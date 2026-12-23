@@ -2,6 +2,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { randomUUID } from "node:crypto";
 import { createGroqSearchPlanner } from "./groq.mjs";
+import { mealTimeContext } from "./time-context.mjs";
 
 const affirmatives = new Set(["yes", "yes please", "place order", "confirm", "confirm order", "go ahead"]);
 const idPattern = /\bD\d{4}\b/i;
@@ -177,7 +178,10 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         if (!hasRestriction) await call("add_to_cart", { operation: "constraints_only" });
       }
 
-      if (/\bsomething nice\b/i.test(turn)) return { reply: "Would you prefer a quick meal, something spicy, or a particular cuisine?", state: "clarifying", suggestions: ["Quick", "Spicy", "Choose cuisine"] };
+      if (/\bsomething nice\b/i.test(turn)) {
+        const time = mealTimeContext();
+        return { reply: `Would you prefer a ${time.suggestion_hint}, something spicy, or a particular cuisine? (${time.reason})`, state: "clarifying", suggestions: ["Quick", "Spicy", "Choose cuisine"], time_context: time };
+      }
       if (/\b(?:milder|less spicy|kam teekha)\b/i.test(turn)) {
         const cart = await call("view_cart");
         if (cart.lines?.length !== 1) return { reply: "Which item should I check for a milder option?", state: "clarifying", cart };
