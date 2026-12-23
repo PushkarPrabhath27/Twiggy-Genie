@@ -15,3 +15,4 @@
   .order-top .count{margin-left:auto}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.composer .voice-button{flex:none;background:#f5eee7;color:#72574a;font-size:17px}.composer .voice-button.recording{background:#a93420;color:#fff}.composer .voice-button:disabled{background:#f2eee9;color:#9b9188;cursor:not-allowed}.voice-status{margin:7px 2px 0;color:#654f43;font-size:12px;line-height:1.4}

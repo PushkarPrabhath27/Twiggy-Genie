@@ -13,10 +13,12 @@ import { updateProfile } from "./profile.mjs";
 import { signup, login, logout, authenticateSession, sessionCookie, clearSessionCookie, validateCookieMutation } from "./auth.mjs";
 import { consumeEvalRateLimit, revokeEvalToken } from "./eval-auth.mjs";
 import { consumeAccountRateLimit } from "./account-rate.mjs";
+import { createGroupService } from "./group.mjs";
 
 const app = Fastify({ logger: { redact: ["req.headers.authorization", "req.headers.cookie", "req.body.token", "res.headers.set-cookie"] }, bodyLimit: 65536 });
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL ?? "postgres://twiggy:twiggy_local_only@localhost:5432/twiggy_genie", max: 10 });
 const commerce = createCommerce(pool);
+const groups = createGroupService(pool, commerce);
 const chat = createChatController({ mcpUrl: process.env.MCP_URL ?? `http://127.0.0.1:${process.env.PORT ?? 3000}/mcp`, store: createConversationStore(pool) });
 const cities = { Bengaluru: [12.9716, 77.5946], Mumbai: [19.076, 72.8777], Delhi: [28.6139, 77.209], Hyderabad: [17.385, 78.4867], Chennai: [13.0827, 80.2707], Pune: [18.5204, 73.8567] };
 const diets = new Set(["veg", "jain", "eggetarian", "nonveg"]);
@@ -58,8 +60,8 @@ async function requireBearer(request, reply) {
 }
 
 function routeError(error, request, reply) {
-  const known = new Set(["UNAUTHORIZED", "NOT_FOUND", "INVALID_ACCOUNT", "INVALID_CREDENTIALS", "ACCOUNT_EXISTS", "INVALID_PROFILE", "INVALID_QUANTITY", "INVALID_DISH", "INVALID_CONSTRAINT", "CONSTRAINT_RELAXATION", "TURN_ID_REUSED", "TURN_IN_PROGRESS", "TURN_SUPERSEDED", "UNSUPPORTED_EDIT", "INVALID_CONFIRMATION", "CONFIRMATION_USED", "PREVIEW_EXPIRED", "CART_CHANGED", "EMPTY_CART", "DIET_CONFLICT", "ALLERGEN_CONFLICT", "SAFETY_DATA_UNKNOWN", "CLOSED", "CITY_MISMATCH", "MULTI_RESTAURANT", "OVER_REQUEST_CAP", "OVER_BUDGET", "ETA_LIMIT", "CANCELLATION_CLOSED"]);
-  if (known.has(error.code)) return reply.code(error.code === "NOT_FOUND" ? 404 : 400).send({ code: error.code, message: error.message });
+  const known = new Set(["UNAUTHORIZED", "NOT_FOUND", "INVALID_ACCOUNT", "INVALID_CREDENTIALS", "ACCOUNT_EXISTS", "INVALID_PROFILE", "INVALID_QUANTITY", "INVALID_DISH", "INVALID_CONSTRAINT", "CONSTRAINT_RELAXATION", "TURN_ID_REUSED", "TURN_IN_PROGRESS", "TURN_SUPERSEDED", "UNSUPPORTED_EDIT", "INVALID_CONFIRMATION", "CONFIRMATION_USED", "PREVIEW_EXPIRED", "CART_CHANGED", "EMPTY_CART", "DIET_CONFLICT", "ALLERGEN_CONFLICT", "SAFETY_DATA_UNKNOWN", "CLOSED", "CITY_MISMATCH", "MULTI_RESTAURANT", "OVER_REQUEST_CAP", "OVER_BUDGET", "ETA_LIMIT", "CANCELLATION_CLOSED", "INVALID_GROUP_INVITE", "GROUP_FULL", "GROUP_CLOSED", "GROUP_HOST_REQUIRED", "INVALID_GROUP_PROPOSAL", "GROUP_PROPOSAL_LIMIT", "GROUP_DISH_UNAVAILABLE", "GROUP_PROPOSAL_USED"]);
+  if (known.has(error.code)) return reply.code(error.code === "NOT_FOUND" ? 404 : error.code === "GROUP_HOST_REQUIRED" ? 403 : 400).send({ code: error.code, message: error.message });
   request.log.error({ err: error }, "request failed");
   return reply.code(500).send({ code: "INTERNAL", message: "The request could not be completed." });
 }
@@ -142,6 +144,12 @@ app.get("/api/orders/:id/events", { preHandler: requireBearer }, createOrderEven
 app.post("/api/orders/:id/cancel", { preHandler: requireBearer }, async (request) => commerce.cancelOrder(request.userId, { order_id: request.params.id }));
 app.get("/api/restaurants", { preHandler: requireBearer }, async (request) => commerce.searchRestaurants(request.userId, searchFilters(request.query)));
 app.get("/api/restaurants/:id/menu", { preHandler: requireBearer }, async (request) => commerce.getMenu(request.userId, { restaurant_id: request.params.id }));
+app.post("/api/groups", { preHandler: requireBearer }, async (request) => groups.create(request.userId));
+app.post("/api/groups/join", { preHandler: requireBearer }, async (request) => groups.join(request.userId, request.body?.invite_code));
+app.get("/api/groups/:id", { preHandler: requireBearer }, async (request) => groups.get(request.userId, request.params.id));
+app.post("/api/groups/:id/proposals", { preHandler: requireBearer }, async (request) => groups.suggest(request.userId, request.params.id, request.body ?? {}));
+app.post("/api/groups/:id/proposals/:proposalId/accept", { preHandler: requireBearer }, async (request) => groups.accept(request.userId, request.params.id, request.params.proposalId));
+app.post("/api/groups/:id/close", { preHandler: requireBearer }, async (request) => groups.close(request.userId, request.params.id));
 async function invokeChat(request) {
   const directToken = request.authMode === "bearer" ? request.headers.authorization.slice(7) : null;
   if (directToken) return chat({ userId: request.userId, token: directToken, text: request.body?.text, conversationId: request.body?.conversation_id, turnId: request.body?.turn_id });

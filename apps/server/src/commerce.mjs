@@ -142,8 +142,8 @@ export function createCommerce(pool) {
     return { restaurants: results.slice(args.offset ?? 0, (args.offset ?? 0) + (args.limit ?? 20)), count: results.length, city };
   }
 
-  async function addToCart(userId, args) {
-    return transaction(async (db) => {
+  async function addToCart(userId, args, existingDb) {
+    const edit = async (db) => {
       const userProfile = await profile(userId, db, true);
       const cart = await currentCart(userId, db, true);
       if (args.expected_cart_version !== undefined && args.expected_cart_version !== cart.version) throw error("CART_CHANGED", "Refresh the cart before editing.");
@@ -195,7 +195,8 @@ export function createCommerce(pool) {
       await db.query("UPDATE carts SET version=version+1,updated_at=now() WHERE id=$1", [cart.id]);
       await db.query("UPDATE previews SET consumed_at=now() WHERE cart_id=$1 AND consumed_at IS NULL", [cart.id]);
       return viewCart(userId, db);
-    });
+    };
+    return existingDb ? edit(existingDb) : transaction(edit);
   }
 
   async function previewOrder(userId) {

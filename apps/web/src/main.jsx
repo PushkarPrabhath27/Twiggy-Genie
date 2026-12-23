@@ -54,9 +54,66 @@ function App() {
   const [adding, setAdding] = useState('');
   const [editingProfile, setEditingProfile] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState('idle');
+  const [voiceMessage, setVoiceMessage] = useState('');
+  const recognitionRef = useRef(null);
   const cartTriggerRef = useRef(null);
   const cartCloseRef = useRef(null);
   const cartPanelRef = useRef(null);
+  useEffect(() => {
+    setVoiceSupported(Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
+    return () => { recognitionRef.current?.abort(); recognitionRef.current = null; };
+  }, []);
+  useEffect(() => {
+    if (cartOpen && voiceStatus === 'listening') {
+      recognitionRef.current?.stop();
+      setVoiceStatus('review');
+      setVoiceMessage('Recording stopped. Review the text before sending.');
+    }
+  }, [cartOpen, voiceStatus]);
+  function toggleVoice() {
+    if (voiceStatus === 'listening') {
+      recognitionRef.current?.stop();
+      setVoiceStatus('review');
+      setVoiceMessage('Recording stopped. Review the text before sending.');
+      return;
+    }
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) return;
+    recognitionRef.current?.abort();
+    const recognition = new Recognition();
+    recognitionRef.current = recognition;
+    recognition.lang = 'en-IN';
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    let acceptedResult = false;
+    recognition.onresult = event => {
+      if (acceptedResult || recognitionRef.current !== recognition) return;
+      const spoken = Array.from(event.results).map(result => result[0]?.transcript || '').join(' ').trim();
+      acceptedResult = true;
+      if (spoken) setText(current => current.trim() ? `${current.trim()} ${spoken}` : spoken);
+      setVoiceStatus('review');
+      setVoiceMessage(spoken ? 'Voice text is ready. Review and edit it before sending.' : 'No words were captured. Try again or type your request.');
+    };
+    recognition.onerror = event => {
+      setVoiceStatus('error');
+      setVoiceMessage(event.error === 'not-allowed' || event.error === 'service-not-allowed' ? 'Microphone access was denied. Allow it in your browser or type your request.' : 'Voice input stopped. Please try again or type your request.');
+    };
+    recognition.onend = () => {
+      setVoiceStatus(current => current === 'listening' ? 'idle' : current);
+      setVoiceMessage(current => current.startsWith('Listening.') ? 'No words were captured. Try again or type your request.' : current);
+    };
+    try {
+      recognition.start();
+      setVoiceStatus('listening');
+      setVoiceMessage('Listening. Tap Stop recording when you are done.');
+    } catch {
+      setVoiceStatus('error');
+      setVoiceMessage('Voice input could not start. Please type your request.');
+    }
+  }
   useEffect(() => {
     const media = window.matchMedia('(max-width: 760px)');
     const closeAtDesktop = () => { if (!media.matches) setCartOpen(false); };
@@ -130,7 +187,7 @@ function App() {
     finally { setAdding(''); }
   }
   async function send(value = text) {
-    const input = value.trim(); if (!input || busy) return;
+    const input = value.trim(); if (!input || busy || voiceStatus === 'listening') return;
     setMessages(m => [...m, { role: 'user', text: input }]); setText(''); setError(''); setBusy(true);
     let messageId;
     try {
@@ -161,7 +218,7 @@ function App() {
       <div className="chips" aria-label="Try a suggestion">{['Spicy, under ₹300','Something Jain','Show me quick meals'].map(x=><button key={x} onClick={()=>send(x)}>{x} <span>↗</span></button>)}</div>
       <div className="messages" aria-live="polite">{messages.map((m,i)=><article key={i} className={`message ${m.role}`}><span className="avatar">{m.role==='assistant'?'t':'P'}</span><div><div className="bubble">{m.text}</div>{m.evidence&&<div className="evidence"><b>Why this fits</b><span>{m.evidence}</span></div>}{m.results&&<ResultCards results={m.results} onAdd={addDish} adding={adding}/>}</div></article>)}{busy&&<div className="thinking">Checking menus <i>···</i></div>}</div>
       {error&&<p role="alert" className="error">{error}</p>}
-      <form className="composer" onSubmit={e=>{e.preventDefault();send();}}><label className="sr-only" htmlFor="prompt">Tell Genie what you’d like</label><input id="prompt" value={text} onChange={e=>setText(e.target.value)} placeholder="Tell me what you’re craving…"/><button aria-label="Send message" disabled={busy||!text.trim()}>↑</button></form><p className="footnote">Simulated ordering · no payments or deliveries</p>
+      <form className="composer" onSubmit={e=>{e.preventDefault();send();}}><label className="sr-only" htmlFor="prompt">Tell Genie what you’d like</label><input id="prompt" value={text} onChange={e=>setText(e.target.value)} placeholder="Tell me what you’re craving…"/><button type="button" className={`voice-button ${voiceStatus === 'listening' ? 'recording' : ''}`} aria-label={voiceSupported ? voiceStatus === 'listening' ? 'Stop recording' : 'Start voice input' : 'Voice input unavailable in this browser'} aria-pressed={voiceStatus === 'listening'} disabled={!voiceSupported || busy} onClick={toggleVoice}>{voiceStatus === 'listening' ? '■' : '🎙'}</button><button aria-label="Send message" disabled={busy||!text.trim()||voiceStatus === 'listening'}>↑</button></form>{voiceMessage&&<p className="voice-status" role="status">{voiceMessage}</p>}<p className="footnote">Simulated ordering · no payments or deliveries</p>
     </section><button ref={cartTriggerRef} inert={cartOpen || undefined} className="mobile-cart-trigger" aria-controls="mobile-cart-panel" aria-expanded={cartOpen} onClick={()=>setCartOpen(true)}><span>View order · {cart?.lines?.length || 0} item{cart?.lines?.length===1?'':'s'}</span><strong>{cart?.lines?.length ? `₹${cart.total_inr}` : 'Open'}</strong></button>{cartOpen&&<button className="cart-backdrop" aria-label="Close order summary" onClick={()=>setCartOpen(false)}/>}<aside ref={cartPanelRef} role={cartOpen ? 'dialog' : undefined} aria-modal={cartOpen ? 'true' : undefined} id="mobile-cart-panel" className={`order ${cartOpen?'open':''}`} aria-label="Order summary"><div className="order-top"><span className="eyebrow">YOUR ORDER</span><span className="count">{cart?.lines?.length || 0}</span><button ref={cartCloseRef} className="mobile-cart-close" aria-label="Close order summary" onClick={()=>setCartOpen(false)}>×</button></div>{cart?.lines?.length ? <><div className="cart-lines">{cart.lines.map(line=><div className="cart-line" key={line.dish_id}><div><b>{line.name || line.dish_id}</b><small>{line.restaurant_name || ''} · Qty {line.quantity}</small></div><strong>₹{line.price_inr * line.quantity}</strong></div>)}</div><div className="cart-total"><b>Total</b><b>₹{cart.total_inr}</b><small>ETA {cart.eta_minutes} min</small></div>{cart.blockers?.length>0&&<p role="alert" className="error">{cart.blockers.join(', ')}</p>}<button className="checkout active" disabled={!token||busy} onClick={async()=>{try{setPreview(await api('/api/orders/preview',{method:'POST',body:JSON.stringify({})}));}catch(e){setError(e.message);}}}>Preview order <span>₹{cart.total_inr}</span></button>{preview&&<div className="preview"><b>Review before you approve</b><small>Expires {new Date(preview.expires_at).toLocaleTimeString()}</small><button className="checkout active" onClick={async()=>{try{const result=await api('/api/orders',{method:'POST',body:JSON.stringify({confirmation_id:preview.confirmation_id})});if(result.code==='SECOND_CONFIRMATION_REQUIRED'){setPreview(result);return;}setOrder(result);setPreview(null);await refreshCart();}catch(e){setError(e.message);}}}>Place order · ₹{preview.total_inr}</button></div>}</>:<><div className="empty-art">✳</div><h2>A good meal starts<br/>with a good question.</h2><p>Your picks will gather here. I’ll keep an eye on the details.</p><div className="promise"><span>✦</span><div><b>Made to fit you</b><small>Your preferences stay in view.</small></div></div></>}{order&&<div className="tracking"><b>Order {order.order_id}</b><small>Status: {order.status}</small><button onClick={async()=>{try{setOrder(await api(`/api/orders/${order.order_id}`));}catch(e){setError(e.message);}}}>Refresh tracking</button><button onClick={async()=>{try{setOrder(await api(`/api/orders/${order.order_id}/cancel`,{method:'POST',body:JSON.stringify({})}));}catch(e){setError(e.message);}}}>Cancel order</button></div>}<small className="tiny">No fees added · simulated checkout</small></aside></div>
   </main>
 }

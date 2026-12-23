@@ -6,11 +6,12 @@ import { createChatController } from "../src/chat/controller.mjs";
 
 test("chat safety edits use authenticated MCP and never turn mixed consent into placement", async (t) => {
   const calls = [];
+  let cartLines = [{ name: "Meal", dish_id: "D0001", quantity: 1 }];
   const commerce = {
     searchRestaurants: async (_user, args) => { calls.push(["search_restaurants", args]); return { restaurants: args.query === "dosa" ? [{ id: "R001", dishes: [{ dish_id: "D0001", name: "Dosa" }] }] : args.query === "D2114" ? [{ id: "R085", dishes: [{ dish_id: "D2114", name: "Verified meal" }] }] : args.query === "many" ? [{ id: "R001", dishes: [{ dish_id: "D0001", name: "Dosa" }] }, { id: "R002", dishes: [{ dish_id: "D0002", name: "Other" }] }] : args.query === undefined && args.allergens?.includes("egg") ? [{ id: "R003", dishes: [{ dish_id: "D0003", name: "Safe rice" }] }] : [] }; },
     getMenu: async () => ({ dishes: [] }),
     addToCart: async (_user, args) => { calls.push(["add_to_cart", args]); if (args.dish_id === "D9999") throw Object.assign(new Error("Dish not found."), { code: "NOT_FOUND" }); return { lines: [], total_inr: 0, blockers: [] }; },
-    viewCart: async () => ({ lines: [{ name: "Meal", dish_id: "D0001", quantity: 1 }], total_inr: 272, eta_minutes: 18 }),
+    viewCart: async () => ({ lines: cartLines, cart_version: 7, total_inr: 272, eta_minutes: 18 }),
     previewOrder: async () => { calls.push(["preview_order", {}]); return { lines: [{ name: "Meal", dish_id: "D0001", quantity: 1 }], total_inr: 272, eta_minutes: 18, confirmation_id: "a12345678901234567890", stage: 1 }; },
     placeOrder: async (_user, args) => { calls.push(["place_order", args]); return { order_id: "order", status: "PLACED" }; },
     trackOrder: async () => { calls.push(["track_order", {}]); return { order_id: "latest-order", status: "PLACED" }; },
@@ -130,12 +131,21 @@ test("chat safety edits use authenticated MCP and never turn mixed consent into 
   assert.equal(editedById.state, "editing");
   assert.equal(calls.find(([name, args]) => name === "add_to_cart" && args.operation === "set")?.[1]?.dish_id, "D0001");
   assert.equal(calls.find(([name, args]) => name === "add_to_cart" && args.operation === "set")?.[1]?.quantity, 3);
+  assert.equal(calls.find(([name, args]) => name === "add_to_cart" && args.operation === "set")?.[1]?.expected_cart_version, 7);
   assert.equal(calls.some(([name]) => name === "place_order"), false);
 
   calls.length = 0;
   const removedByName = await turn("remove Meal from my cart", "edit-name");
   assert.equal(removedByName.state, "editing");
   assert.equal(calls.find(([name, args]) => name === "add_to_cart" && args.operation === "remove")?.[1]?.dish_id, "D0001");
+
+  calls.length = 0;
+  cartLines = [{ name: "Kadai Paneer", dish_id: "D0601", quantity: 1 }, { name: "Kadai Paneer", dish_id: "D0604", quantity: 1 }];
+  const ambiguousEdit = await turn("remove Kadai Paneer", "edit-duplicate-name");
+  assert.equal(ambiguousEdit.state, "clarifying");
+  assert.match(ambiguousEdit.reply, /dish ID/);
+  assert.equal(calls.some(([name]) => name === "add_to_cart" || name === "place_order"), false);
+  cartLines = [{ name: "Meal", dish_id: "D0001", quantity: 1 }];
 
   calls.length = 0;
   const missingEdit = await turn("remove D9999", "edit-missing");
