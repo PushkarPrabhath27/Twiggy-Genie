@@ -369,7 +369,11 @@ function App() {
   useEffect(() => {
     const locked = chatOpen || cartOpen || showConfirm;
     document.body.style.overflow = locked ? 'hidden' : '';
-    return () => { document.body.style.overflow = ''; };
+    document.documentElement.style.overflow = locked ? 'hidden' : '';
+    return () => {
+      document.body.style.overflow = '';
+      document.documentElement.style.overflow = '';
+    };
   }, [chatOpen, cartOpen, showConfirm]);
 
   // Accessible mobile cart dialog handling

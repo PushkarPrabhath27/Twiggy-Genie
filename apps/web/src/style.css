@@ -539,9 +539,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .bill-row.r2 { animation-delay: 120ms; }
 
 /* Styled custom select */
-.tg-select {
-  appearance: none;
-  -webkit-appearance: none;
+.filter-bar .tg-select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
   height: 36px;
   padding: 0 32px 0 12px;
   border-radius: var(--r-chip);
@@ -554,7 +555,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   flex-shrink: 0;
   cursor: pointer;
 }
-.tg-select:hover { border-color: var(--tandoor); }
+.filter-bar .tg-select:hover { border-color: var(--tandoor); }
 
 /* Exact absolute-positioned budget slider ticks */
 .slider-ticks-abs {
@@ -607,4 +608,5 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   .wizard-foot { flex-direction: column; align-items: stretch; }
   .wizard-foot .btn-primary { width: 100%; }
   .tg-sheet { inset: 0; left: 0; right: 0; width: 100vw; border-left: 0; }
+  .slider-ticks-abs .t900 { display: none; }
 }
