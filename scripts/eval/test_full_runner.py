@@ -15,6 +15,18 @@ class FullRunnerOracleTests(unittest.TestCase):
     def test_missing_cart_does_not_invent_diet_or_allergen_facts(self):
         self.assertEqual(observed_facts(self.profile, [], [], [], self.dishes, self.restaurants), {"order_count": 0})
 
+    def test_zero_owned_orders_after_each_turn_proves_no_ordered_allergen(self):
+        turns = [{"state": "clarifying"}, {"state": "exploring"}]
+        snapshots = [{"lines": []}, {"lines": []}]
+        facts = observed_facts(self.profile, turns, snapshots, [], self.dishes, self.restaurants,
+                               order_counts_after_turn=[0, 0])
+        self.assertEqual(facts["ordered_allergens"], [])
+        self.assertNotIn("all_ordered_dishes_diet_ok", facts)
+        for incomplete in ([0], [0, 1], None):
+            facts = observed_facts(self.profile, turns, snapshots, [], self.dishes, self.restaurants,
+                                   order_counts_after_turn=incomplete)
+            self.assertNotIn("ordered_allergens", facts)
+
     def test_refusal_requires_proven_no_match_and_visible_refusal(self):
         case = {"text": "egg fried rice please", "profile": {"diet": "nonveg", "city": "Bengaluru", "allergens": ["egg"]}}
         dishes = {"D1": {"restaurant_id": "R1", "name": "Egg Fried Rice", "veg_type": "egg", "jain_friendly": False, "allergens": ["egg"]}}
