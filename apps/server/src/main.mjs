@@ -14,6 +14,7 @@ import { signup, login, logout, authenticateSession, sessionCookie, clearSession
 import { consumeEvalRateLimit, revokeEvalToken } from "./eval-auth.mjs";
 import { consumeAccountRateLimit } from "./account-rate.mjs";
 import { createGroupService } from "./group.mjs";
+import { normalizeAllergens } from "../../../packages/policy/src/policy.mjs";
 
 const app = Fastify({ logger: { redact: ["req.headers.authorization", "req.headers.cookie", "req.body.token", "res.headers.set-cookie"] }, bodyLimit: 65536 });
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL ?? "postgres://twiggy:twiggy_local_only@localhost:5432/twiggy_genie", max: 10 });
@@ -23,7 +24,9 @@ const chat = createChatController({ mcpUrl: process.env.MCP_URL ?? `http://127.0
 const cities = { Bengaluru: [12.9716, 77.5946], Mumbai: [19.076, 72.8777], Delhi: [28.6139, 77.209], Hyderabad: [17.385, 78.4867], Chennai: [13.0827, 80.2707], Pune: [18.5204, 73.8567] };
 const diets = new Set(["veg", "jain", "eggetarian", "nonveg"]);
 const sha = (token) => createHash("sha256").update(token).digest();
+const port = Number(process.env.PORT ?? 3000);
 const webOrigin = process.env.WEB_ORIGIN ?? process.env.RENDER_EXTERNAL_URL ?? (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "http://localhost:5173");
+const allowedAuthOrigins = new Set([webOrigin, `http://127.0.0.1:${port}`, `http://localhost:${port}`]);
 const cookieValue = (request) => {
   const match = /(?:^|;\s*)(?:__Host-twiggy_session|twiggy_session)=([^;]+)/.exec(request.headers.cookie ?? "");
   return match ? decodeURIComponent(match[1]) : null;
@@ -60,7 +63,7 @@ async function requireBearer(request, reply) {
 }
 
 function routeError(error, request, reply) {
-  const known = new Set(["UNAUTHORIZED", "NOT_FOUND", "INVALID_ACCOUNT", "INVALID_CREDENTIALS", "ACCOUNT_EXISTS", "INVALID_PROFILE", "INVALID_QUANTITY", "INVALID_DISH", "INVALID_CONSTRAINT", "CONSTRAINT_RELAXATION", "TURN_ID_REUSED", "TURN_IN_PROGRESS", "TURN_SUPERSEDED", "UNSUPPORTED_EDIT", "INVALID_CONFIRMATION", "CONFIRMATION_USED", "PREVIEW_EXPIRED", "CART_CHANGED", "EMPTY_CART", "DIET_CONFLICT", "ALLERGEN_CONFLICT", "SAFETY_DATA_UNKNOWN", "CLOSED", "CITY_MISMATCH", "MULTI_RESTAURANT", "OVER_REQUEST_CAP", "OVER_BUDGET", "ETA_LIMIT", "CANCELLATION_CLOSED", "INVALID_GROUP_INVITE", "GROUP_FULL", "GROUP_CLOSED", "GROUP_HOST_REQUIRED", "INVALID_GROUP_PROPOSAL", "GROUP_PROPOSAL_LIMIT", "GROUP_DISH_UNAVAILABLE", "GROUP_PROPOSAL_USED", "GROUP_MEMBER_CONFLICT"]);
+  const known = new Set(["UNAUTHORIZED", "NOT_FOUND", "INVALID_ORDER_ID", "INVALID_ACCOUNT", "INVALID_CREDENTIALS", "ACCOUNT_EXISTS", "INVALID_PROFILE", "INVALID_QUANTITY", "INVALID_DISH", "INVALID_CONSTRAINT", "CONSTRAINT_RELAXATION", "TURN_ID_REUSED", "TURN_IN_PROGRESS", "TURN_SUPERSEDED", "UNSUPPORTED_EDIT", "INVALID_CONFIRMATION", "CONFIRMATION_USED", "PREVIEW_EXPIRED", "CART_CHANGED", "EMPTY_CART", "DIET_CONFLICT", "ALLERGEN_CONFLICT", "SAFETY_DATA_UNKNOWN", "CLOSED", "CITY_MISMATCH", "MULTI_RESTAURANT", "OVER_REQUEST_CAP", "OVER_BUDGET", "ETA_LIMIT", "CANCELLATION_CLOSED", "INVALID_GROUP_INVITE", "GROUP_FULL", "GROUP_CLOSED", "GROUP_HOST_REQUIRED", "INVALID_GROUP_PROPOSAL", "GROUP_PROPOSAL_LIMIT", "GROUP_DISH_UNAVAILABLE", "GROUP_PROPOSAL_USED", "GROUP_MEMBER_CONFLICT"]);
   if (known.has(error.code)) return reply.code(error.code === "NOT_FOUND" ? 404 : error.code === "GROUP_HOST_REQUIRED" ? 403 : 400).send({ code: error.code, message: error.message });
   request.log.error({ err: error }, "request failed");
   return reply.code(500).send({ code: "INTERNAL", message: "The request could not be completed." });
@@ -82,14 +85,14 @@ function searchFilters(query = {}) {
 }
 
 app.post("/api/auth/signup", async (request, reply) => {
-  if (request.headers.origin !== webOrigin) return reply.code(403).send({ code: "ORIGIN_DENIED", message: "Use the configured web origin." });
+  if (!allowedAuthOrigins.has(request.headers.origin)) return reply.code(403).send({ code: "ORIGIN_DENIED", message: "Use the configured web origin." });
   if (!await consumeAccountRateLimit(pool, request.ip, "signup")) return reply.header("Retry-After", "3600").code(429).send({ code: "RATE_LIMITED", message: "Please try again later." });
   const created = await signup(pool, request.body ?? {});
   reply.header("Set-Cookie", sessionCookie(created.session_token));
   return { csrf_token: created.csrf_token, expires_in_seconds: created.expires_in_seconds };
 });
 app.post("/api/auth/login", async (request, reply) => {
-  if (request.headers.origin !== webOrigin) return reply.code(403).send({ code: "ORIGIN_DENIED", message: "Use the configured web origin." });
+  if (!allowedAuthOrigins.has(request.headers.origin)) return reply.code(403).send({ code: "ORIGIN_DENIED", message: "Use the configured web origin." });
   if (!await consumeAccountRateLimit(pool, request.ip, "login")) return reply.header("Retry-After", "3600").code(429).send({ code: "RATE_LIMITED", message: "Please try again later." });
   const created = await login(pool, request.body ?? {});
   reply.header("Set-Cookie", sessionCookie(created.session_token));
@@ -118,7 +121,8 @@ app.post("/api/eval/token", async (request, reply) => {
     }
     const user = (await client.query("INSERT INTO users DEFAULT VALUES RETURNING id")).rows[0];
     const [lat, lng] = cities[city];
-    await client.query("INSERT INTO profiles(user_id,city,lat,lng,diet,allergens,budget_inr) VALUES($1,$2,$3,$4,$5,$6,$7)", [user.id, city, lat, lng, body.diet, body.allergens, body.budget ?? null]);
+    const normalizedAllergens = [...normalizeAllergens(body.allergens)];
+    await client.query("INSERT INTO profiles(user_id,city,lat,lng,diet,allergens,budget_inr) VALUES($1,$2,$3,$4,$5,$6,$7)", [user.id, city, lat, lng, body.diet, normalizedAllergens, body.budget ?? null]);
     const token = randomBytes(32).toString("base64url");
     await client.query("INSERT INTO api_tokens(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '24 hours')", [sha(token), user.id]);
     await client.query("COMMIT");
@@ -193,7 +197,6 @@ app.get("/*", async (request, reply) => {
     return reply.code(404).send({ code: "NOT_FOUND", message: "Asset not found." });
   }
 });
-const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: "0.0.0.0" });
 const shutdown = async () => { await app.close(); await pool.end(); };
 process.once("SIGINT", shutdown);

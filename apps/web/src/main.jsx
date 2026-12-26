@@ -131,25 +131,51 @@ function useCountUpAll(targets, duration = 800) {
   return [ref, values];
 }
 
-function GroupPanel({ api, onCartChanged }) {
+function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteConsumed }) {
   const [group, setGroup] = useState(null);
   const [invite, setInvite] = useState('');
   const [showInvite, setShowInvite] = useState(false);
-  const [joinCode, setJoinCode] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [joinCode, setJoinCode] = useState(pendingInvite);
   const [dishId, setDishId] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const autoJoinedRef = useRef('');
   async function run(action) {
     setBusy(true); setError(''); setNotice('');
     try { await action(); } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   async function load(id) { setGroup(await api(`/api/groups/${id}`)); }
+  useEffect(() => {
+    if (!pendingInvite || group || autoJoinedRef.current === pendingInvite) return;
+    autoJoinedRef.current = pendingInvite;
+    setJoinCode(pendingInvite);
+    run(async () => {
+      const j = await api('/api/groups/join', { method: 'POST', body: JSON.stringify({ invite_code: pendingInvite }) });
+      setInvite(''); setJoinCode('');
+      await onCartChanged();
+      await load(j.group_id);
+      setNotice('Joined group from shared link. Suggest dishes below.');
+      onInviteConsumed?.();
+    });
+  }, [pendingInvite]);
+  const shareUrl = invite ? `${window.location.origin}/?group=${encodeURIComponent(invite)}` : '';
+  async function copyShareLink() {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard?.writeText(shareUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      setShowInvite(true);
+    }
+  }
   return (
-    <details className="group-panel">
+    <details className="group-panel" open={Boolean(pendingInvite)}>
       <summary>
-        <div>Order together<span>Invite friends to suggest dishes</span></div>
+        <div>Order together<span>Invite friends with a shared link</span></div>
         <span aria-hidden="true">⌄</span>
       </summary>
       <div className="group-body">
@@ -170,8 +196,18 @@ function GroupPanel({ api, onCartChanged }) {
             <div><strong>{group.role === 'host' ? 'Your group' : 'Joined group'}</strong> · <span className="txt-sec">{group.member_count} member{group.member_count === 1 ? '' : 's'} · {group.status}</span></div>
             {group.role === 'host' && invite && group.status === 'open' && (
               <div>
-                <button type="button" onClick={() => setShowInvite(v => !v)} aria-expanded={showInvite}>{showInvite ? 'Hide invite code' : 'Show invite code'}</button>
-                {showInvite && <div className="mt-8"><label htmlFor="group-invite-code">Private invite code</label><input id="group-invite-code" className="w-full mt-4" readOnly value={invite} onFocus={e => e.target.select()} /></div>}
+                <div className="action-row">
+                  <button type="button" onClick={copyShareLink}>{copiedLink ? 'Link copied ✓' : 'Copy share link'}</button>
+                  <button type="button" onClick={() => setShowInvite(v => !v)} aria-expanded={showInvite}>{showInvite ? 'Hide invite code' : 'Show invite code'}</button>
+                </div>
+                {showInvite && (
+                  <div className="mt-8">
+                    <label htmlFor="group-share-link">Shareable group link</label>
+                    <input id="group-share-link" className="w-full mt-4" readOnly value={shareUrl} onFocus={e => e.target.select()} />
+                    <label htmlFor="group-invite-code" className="mt-8">Private invite code</label>
+                    <input id="group-invite-code" className="w-full mt-4" readOnly value={invite} onFocus={e => e.target.select()} />
+                  </div>
+                )}
               </div>
             )}
             {group.status === 'open' && (
@@ -219,6 +255,13 @@ function App() {
   const [preview, setPreview] = useState(null);
   const [order, setOrder] = useState(null);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [pendingGroupInvite, setPendingGroupInvite] = useState(() => {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      return (p.get('group') || p.get('invite') || '').trim();
+    } catch { return ''; }
+  });
+  const seenOrderEventsRef = useRef(new Set());
 
   const [form, setForm] = useState({ city: 'Bengaluru', diet: 'veg', allergens: ['peanut'], budget: 500 });
   const [step, setStep] = useState(1);
@@ -460,17 +503,64 @@ function App() {
     return () => { window.removeEventListener('keydown', onKey); if (mobile) cartTriggerRef.current?.focus(); };
   }, [cartOpen]);
 
-  // Live order polling
+  // G3: Live order tracking pushed into Genie chat over SSE (/api/orders/:id/events)
   useEffect(() => {
     if (!token || !order?.order_id || ['DELIVERED', 'CANCELLED'].includes(order.status)) return;
-    const timer = setInterval(async () => {
-      try {
-        const res = await fetch(`${API}/api/orders/${order.order_id}`, { headers: { Authorization: `Bearer ${token}` } });
-        if (res.ok) setOrder(await res.json());
-      } catch { /* ignore */ }
-    }, 2500);
-    return () => clearInterval(timer);
-  }, [token, order?.order_id, order?.status]);
+    const orderId = order.order_id;
+    const controller = new AbortController();
+    let cancelled = false;
+    let lastSeq = 0;
+
+    const pushStatus = (status, seq) => {
+      const key = `${orderId}:${seq}`;
+      if (seenOrderEventsRef.current.has(key)) return;
+      seenOrderEventsRef.current.add(key);
+      const labels = {
+        PLACED: 'placed',
+        ACCEPTED: 'accepted by the kitchen',
+        PREPARING: 'being prepared',
+        OUT_FOR_DELIVERY: 'out for delivery',
+        DELIVERED: 'delivered',
+        CANCELLED: 'cancelled',
+      };
+      const text = `Order update (${orderId.slice(0, 8)}): ${labels[status] || status}.`;
+      setMessages(m => [...m, { role: 'assistant', text, orderEvent: { order_id: orderId, status, sequence: seq } }]);
+    };
+
+    async function streamEvents() {
+      while (!cancelled) {
+        try {
+          const res = await fetch(`${API}/api/orders/${orderId}/events`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              ...(lastSeq > 0 ? { 'Last-Event-ID': String(lastSeq) } : {}),
+            },
+            signal: controller.signal,
+          });
+          if (!res.ok) break;
+          let terminal = false;
+          await readChatStream(res, (event, payload) => {
+            if (event === 'order_status' && payload?.status) {
+              if (Number.isInteger(payload.sequence) && payload.sequence > lastSeq) lastSeq = payload.sequence;
+              setOrder(prev => prev && prev.order_id === orderId ? { ...prev, status: payload.status } : prev);
+              pushStatus(payload.status, payload.sequence ?? payload.status);
+              if (['DELIVERED', 'CANCELLED'].includes(payload.status)) terminal = true;
+            }
+          });
+          if (terminal || cancelled) break;
+        } catch {
+          if (cancelled) break;
+          await new Promise(r => setTimeout(r, 2500));
+        }
+      }
+    }
+
+    streamEvents();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [token, order?.order_id]);
 
   async function api(path, init = {}) {
     const res = await fetch(`${API}${path}`, {
@@ -581,10 +671,22 @@ function App() {
       if (!res.ok) throw new Error(`Genie is unavailable (${res.status}).`);
       let data;
       await readChatStream(res, (event, payload) => {
-        if (event === 'delta') setMessages(m => m.map(item => item.id === messageId ? { ...item, text: item.text + payload.text } : item));
+        if (event === 'status' && payload?.message) {
+          setMessages(m => m.map(item => item.id === messageId && !item.text ? { ...item, statusNote: payload.message } : item));
+        }
+        if (event === 'delta') setMessages(m => m.map(item => item.id === messageId ? { ...item, text: item.text + payload.text, statusNote: '' } : item));
         if (event === 'result') {
           data = payload;
-          setMessages(m => m.map(item => item.id === messageId ? { ...item, text: payload.reply ?? 'Checked.', results: payload.results, toolSequence: payload.tool_sequence, toolCalls: payload.tool_calls } : item));
+          setMessages(m => m.map(item => item.id === messageId ? {
+            ...item,
+            text: payload.reply ?? 'Checked.',
+            statusNote: '',
+            results: payload.results,
+            toolSequence: payload.tool_sequence,
+            toolTrace: payload.tool_trace,
+            toolCalls: payload.tool_calls,
+            suggestions: payload.suggestions,
+          } : item));
         }
         if (event === 'error') throw new Error(payload.message || 'Could not complete request.');
       });
@@ -905,7 +1007,22 @@ function App() {
               </div>
             )}
 
-            {profile && <GroupPanel api={api} onCartChanged={refreshCart} />}
+            {profile && (
+              <GroupPanel
+                api={api}
+                onCartChanged={refreshCart}
+                pendingInvite={pendingGroupInvite}
+                onInviteConsumed={() => {
+                  setPendingGroupInvite('');
+                  try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('group');
+                    url.searchParams.delete('invite');
+                    window.history.replaceState({}, '', url.toString());
+                  } catch { /* ignore */ }
+                }}
+              />
+            )}
           </div>
         </section>
       </main>
@@ -943,12 +1060,35 @@ function App() {
                 <div key={i} className={`chat-msg ${m.role}`}>
                   {m.role === 'assistant' && <span className="chat-mini-avatar" aria-hidden="true">G</span>}
                   <div className="chat-bubble">
-                    <div>{m.text}</div>
-                    {m.toolSequence?.length > 0 && (
+                    <div>{m.text || m.statusNote}</div>
+                    {(m.toolTrace?.length > 0 || m.toolSequence?.length > 0) && (
                       <details className="trace-mini">
-                        <summary>Verified via {m.toolCalls ?? m.toolSequence.length} MCP calls</summary>
-                        <div className="trace-chips">{m.toolSequence.map((t, k) => <span key={k}>{t}</span>)}</div>
+                        <summary>Verified via {m.toolCalls ?? m.toolTrace?.length ?? m.toolSequence.length} MCP calls</summary>
+                        {m.toolTrace?.length > 0 ? (
+                          <div className="trace-list">
+                            {m.toolTrace.map((step, k) => (
+                              <div className="trace-step" key={k}>
+                                <div className="trace-step-head">
+                                  <span className="trace-tool-name">{step.tool}</span>
+                                  {step.summary && <span className="trace-tool-summary">{step.summary}</span>}
+                                </div>
+                                {step.input && Object.keys(step.input).length > 0 && (
+                                  <code className="trace-tool-args">{JSON.stringify(step.input)}</code>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="trace-chips">{m.toolSequence.map((t, k) => <span key={k}>{t}</span>)}</div>
+                        )}
                       </details>
+                    )}
+                    {m.suggestions?.length > 0 && (
+                      <div className="chat-suggestions" role="group" aria-label="Quick suggestions">
+                        {m.suggestions.map(s => (
+                          <button key={s} type="button" className="chat-suggest-chip" disabled={busy} onClick={() => sendChat(s)}>{s}</button>
+                        ))}
+                      </div>
                     )}
                     {m.results?.restaurants?.length > 0 && (() => {
                       const allInline = m.results.restaurants.flatMap(r => (r.dishes || []).map(d => ({ ...d, cuisine: r.cuisine })));

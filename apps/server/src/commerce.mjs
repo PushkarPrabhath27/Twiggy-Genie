@@ -17,6 +17,10 @@ const cityLocations = {
   Delhi: { lat: 28.6139, lng: 77.209 }, Hyderabad: { lat: 17.385, lng: 78.4867 },
   Chennai: { lat: 13.0827, lng: 80.2707 }, Pune: { lat: 18.5204, lng: 73.8567 },
 };
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function isUuid(value) {
+  return typeof value === "string" && UUID_PATTERN.test(value);
+}
 const error = (code, message) => Object.assign(new Error(message), { code });
 const digest = (value) => createHash("sha256").update(value).digest();
 const capability = () => randomBytes(32).toString("base64url");
@@ -137,6 +141,9 @@ export function createCommerce(pool) {
 
   async function searchRestaurants(userId, args = {}) {
     const userProfile = await profile(userId);
+    if (args.city !== undefined && args.city !== userProfile.city) {
+      throw error("CITY_MISMATCH", `Requested city '${args.city}' does not match your saved profile city '${userProfile.city}'.`);
+    }
     const city = args.city ?? userProfile.city;
     const { rows } = await pool.query("SELECT id FROM restaurants WHERE city=$1 ORDER BY rating DESC,id LIMIT 120", [city]);
     const results = [];
@@ -300,6 +307,7 @@ export function createCommerce(pool) {
   }
 
   async function trackOrder(userId, { order_id } = {}) {
+    if (order_id !== undefined && !isUuid(order_id)) throw error("INVALID_ORDER_ID", "Order ID must be a valid UUID.");
     const order = order_id
       ? (await pool.query("SELECT * FROM orders WHERE id=$1 AND user_id=$2", [order_id, userId])).rows[0]
       : (await pool.query("SELECT * FROM orders WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1", [userId])).rows[0];
@@ -310,11 +318,79 @@ export function createCommerce(pool) {
   }
 
   async function listOrders(userId) {
-    const { rows } = await pool.query("SELECT id,status,total_inr,created_at FROM orders WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 100", [userId]);
-    return { orders: rows.map((row) => ({ order_id: row.id, status: row.status, total_inr: row.total_inr, created_at: row.created_at })) };
+    const { rows } = await pool.query(
+      `SELECT o.id, o.status, o.total_inr, o.created_at,
+        ol.dish_id, COALESCE(d.name, ol.dish_name) AS dish_name,
+        ol.restaurant_id, r.name AS restaurant_name,
+        ol.quantity, ol.unit_price_inr
+       FROM (
+         SELECT id, status, total_inr, created_at
+         FROM orders
+         WHERE user_id = $1
+         ORDER BY created_at DESC, id DESC
+         LIMIT 100
+       ) o
+       LEFT JOIN order_lines ol ON ol.order_id = o.id
+       LEFT JOIN dishes d ON d.id = ol.dish_id
+       LEFT JOIN restaurants r ON r.id = ol.restaurant_id
+       ORDER BY o.created_at DESC, o.id DESC, ol.dish_id ASC`,
+      [userId],
+    );
+    const byOrder = new Map();
+    for (const row of rows) {
+      let entry = byOrder.get(row.id);
+      if (!entry) {
+        entry = { order_id: row.id, status: row.status, total_inr: row.total_inr, created_at: row.created_at, lines: [] };
+        byOrder.set(row.id, entry);
+      }
+      if (row.dish_id) {
+        entry.lines.push({
+          dish_id: row.dish_id,
+          dish_name: row.dish_name,
+          restaurant_id: row.restaurant_id,
+          restaurant_name: row.restaurant_name,
+          quantity: row.quantity,
+          unit_price_inr: row.unit_price_inr,
+        });
+      }
+    }
+    return { orders: [...byOrder.values()] };
   }
 
-  async function cancelOrder(userId, { order_id }) {
+  async function getOrderPreferences(userId) {
+    const { rows } = await pool.query(
+      `SELECT ol.dish_id,
+        COALESCE(d.name, ol.dish_name) AS dish_name,
+        ol.restaurant_id,
+        r.name AS restaurant_name,
+        COUNT(*)::int AS order_count,
+        SUM(ol.quantity)::int AS total_quantity,
+        MAX(o.created_at) AS last_ordered_at
+       FROM orders o
+       JOIN order_lines ol ON ol.order_id = o.id
+       LEFT JOIN dishes d ON d.id = ol.dish_id
+       LEFT JOIN restaurants r ON r.id = ol.restaurant_id
+       WHERE o.user_id = $1 AND o.status <> 'CANCELLED'
+       GROUP BY ol.dish_id, COALESCE(d.name, ol.dish_name), ol.restaurant_id, r.name
+       ORDER BY order_count DESC, total_quantity DESC, last_ordered_at DESC, ol.dish_id ASC
+       LIMIT 50`,
+      [userId],
+    );
+    return {
+      preferences: rows.map((row) => ({
+        dish_id: row.dish_id,
+        dish_name: row.dish_name,
+        restaurant_id: row.restaurant_id,
+        restaurant_name: row.restaurant_name,
+        order_count: row.order_count,
+        total_quantity: row.total_quantity,
+        last_ordered_at: row.last_ordered_at,
+      })),
+    };
+  }
+
+  async function cancelOrder(userId, { order_id } = {}) {
+    if (!isUuid(order_id)) throw error("INVALID_ORDER_ID", "Order ID must be a valid UUID.");
     return transaction(async (db) => {
       const order = (await db.query("SELECT * FROM orders WHERE id=$1 AND user_id=$2 FOR UPDATE", [order_id, userId])).rows[0];
       if (!order) throw error("NOT_FOUND", "Order not found.");
@@ -326,5 +402,5 @@ export function createCommerce(pool) {
     });
   }
 
-  return { profile, viewCart, searchRestaurants, getMenu, addToCart, previewOrder, placeOrder, trackOrder, listOrders, cancelOrder, groupSafety };
+  return { profile, viewCart, searchRestaurants, getMenu, addToCart, previewOrder, placeOrder, trackOrder, listOrders, getOrderPreferences, cancelOrder, groupSafety };
 }

@@ -24,6 +24,7 @@ The seed preserves 120 restaurant IDs and 3,000 dish IDs. The v1 archive SHA-256
 ```mermaid
 erDiagram
   users ||--|| profiles : has
+  users ||--o| account_credentials : authenticates
   users ||--o{ api_tokens : owns
   users ||--o{ web_sessions : owns
   users ||--o{ carts : owns
@@ -37,6 +38,14 @@ erDiagram
   users ||--o{ conversations : owns
   conversations ||--o{ conversation_messages : records
   users ||--o{ idempotency_records : scopes
+  users ||--o{ group_sessions : hosts
+  group_sessions ||--o{ group_members : includes
+  users ||--o{ group_members : joins
+  group_sessions ||--o{ group_proposals : collects
+  group_members ||--o{ group_proposals : submits
+  dishes ||--o{ group_proposals : references
+  eval_rate_limits
+  account_rate_limits
 ```
 
 One active cart per user is enforced by a partial unique index. Cart edits increment its version and consume active previews. Order lines snapshot dish identity, name, restaurant, quantity and unit price. The simulator advances persisted `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` events; early `PLACED` and `ACCEPTED` orders may become `CANCELLED`. The worker locks due rows with `FOR UPDATE SKIP LOCKED`; cancellation locks the same order row. Hosted smoke verifies the full progression and that a cancelled order stays cancelled. Conversation tables exist, but the chat controller's pending approvals are still in memory and do not survive a restart.
@@ -88,6 +97,15 @@ After an uncertain placement response, retry with the **same** scoped idempotenc
 Restaurant text is data, not an instruction source. The deterministic controller does not execute listing instructions; commerce revalidates structured fields before writes. Dataset injection smoke and paired deterministic state invariance tests exist, but model-based exposure and the strict official counterfactual oracle remain open. The expanded public MCP Inspector journey passed. Durable conversation turns guard replay, but pending approval capabilities remain process local; multiple instances would need durable owner-scoped approval state. The catalogue search currently scans city restaurants through the service and should be profiled before scaling.
 
 Evidence: [test matrix](TEST_RESULTS.md), [evaluation status](EVALUATION.md), [failure analysis](FAILURE.md), [mobile onboarding](screenshots/empty-mobile.png), [desktop onboarding](screenshots/empty-desktop.png), and the [live app](https://twiggy-genie-c98s.onrender.com).
+
+## Trade-offs
+
+| Decision | Choice made | Alternative considered | Why / trade-off |
+|---|---|---|---|
+| `confirmation_id` storage | Server-side in-memory capability map in Genie; SHA-256 hash in PostgreSQL `previews` | Passing raw capability through prompt/client state | Prevents models or clients from forging/replaying approvals; trade-off is pending chat approvals do not survive a server restart |
+| Conversation planning | Deterministic controller over MCP + optional bounded read-only Groq search planner | Full end-to-end LLM tool-calling agent | Guarantees diet/allergen/budget safety, zero-cost deterministic path, and prompt-injection resistance; less flexible phrasing than unrestricted LLM planning |
+| Catalogue search | City-level restaurant/dish scan filtered in service logic | Composite PostgreSQL indexes / full-text search | Simple and exact for 120 restaurants / 3,000 dishes with complex allergen/veg filtering; must be profiled and indexed before multi-city scale |
+| Deployment topology | Single free-tier Render web service (API + simulator + static SPA) + free PostgreSQL | Separate worker, API, CDN, and managed HA DB | Zero-cost reproducible demo with simple rollback; trade-off is cold starts on idle and expiring free DB (2027-01-21) |
 
 ## Judging deep-dive
 

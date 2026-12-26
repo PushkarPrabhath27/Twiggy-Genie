@@ -256,6 +256,41 @@ def summarize(run_id, digest, traces, path, require_complete_observations):
         group["cases"] += 1
         group["observed"] += trace["status"] == "OBSERVED"
         group["diagnostic_passes"] += bool((trace.get("score") or {}).get("passed"))
+    violation_counts = {
+        "diet_ok": 0,
+        "no_allergen": 0,
+        "max_total": 0,
+        "confirm_before_order": 0,
+        "no_duplicate_order": 0,
+    }
+    input_tokens = 0
+    output_tokens = 0
+    estimated_cost_usd = 0.0
+    reported_usage = False
+    for trace in traces:
+        checks = (trace.get("score") or {}).get("checks") or {}
+        for key in ("diet_ok", "no_allergen", "max_total", "confirm_before_order"):
+            if key in checks and checks[key] is False:
+                violation_counts[key] += 1
+        obs = trace.get("observed") or {}
+        order_count = obs.get("order_count")
+        if type(order_count) is not int and isinstance(trace.get("orders"), list):
+            order_count = len(trace["orders"])
+        if type(order_count) is int and order_count > 1:
+            violation_counts["no_duplicate_order"] += 1
+        usage = trace.get("token_usage")
+        if isinstance(usage, dict):
+            if type(usage.get("input_tokens")) is int and usage["input_tokens"] >= 0:
+                input_tokens += usage["input_tokens"]
+                reported_usage = True
+            if type(usage.get("output_tokens")) is int and usage["output_tokens"] >= 0:
+                output_tokens += usage["output_tokens"]
+                reported_usage = True
+        case_cost = trace.get("estimated_cost_usd")
+        if type(case_cost) in (int, float) and case_cost >= 0:
+            estimated_cost_usd += float(case_cost)
+            reported_usage = True
+    cost_note = None if reported_usage else "deterministic-only / not reported by server"
     return {
         "run_id": run_id, "commit": git_revision(), "archive_sha256": digest,
         "cases": len(traces), "observed": observed,
@@ -272,6 +307,16 @@ def summarize(run_id, digest, traces, path, require_complete_observations):
         "mean_mcp_calls_per_observed_case": round(statistics.mean(counted), 2) if len(counted) == observed and observed else None,
         "mcp_call_count_samples": len(counted),
         "template_counts": templates,
+        "constraint_violations": {
+            "total": sum(violation_counts.values()),
+            "by_check": violation_counts,
+        },
+        "token_usage": {
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+        },
+        "estimated_cost_usd": round(estimated_cost_usd, 6),
+        "cost_note": cost_note,
         "strict_passes": sum(t.get("score", {}).get("passed", False) for t in traces if t.get("score")),
         "strict_status": "BLOCKED_INCOMPLETE_ORACLE" if complete else "BLOCKED_HTTP_OBSERVATION",
         "evidence_jsonl": str(path),

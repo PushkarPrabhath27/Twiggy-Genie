@@ -455,6 +455,19 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .trace-mini summary { cursor: pointer; }
 .trace-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .trace-chips span { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 10px; padding: 2px 6px; border-radius: 5px; background: var(--bg); border: 1px solid var(--divider); }
+.trace-list { display: grid; gap: 5px; margin-top: 6px; }
+.trace-step { padding: 6px 8px; border-radius: 6px; background: var(--bg); border: 1px solid var(--divider); display: grid; gap: 2px; }
+.trace-step-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.trace-tool-name { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 10px; font-weight: 700; color: var(--accent); }
+.trace-tool-summary { font-size: 10px; color: var(--text-secondary); }
+.trace-tool-args { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 10px; color: var(--text-muted); word-break: break-all; }
+.chat-suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chat-suggest-chip {
+  padding: 5px 10px; border-radius: var(--r-pill); font-size: 12px; font-weight: 600;
+  border: 1px solid var(--accent-border); background: var(--accent-soft); color: var(--text);
+}
+.chat-suggest-chip:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chat-suggest-chip:disabled { opacity: 0.45; }
 
 .voice-wave-box {
   margin: 0 14px 10px; padding: 12px; border-radius: var(--r-card);

@@ -4,8 +4,105 @@ import { randomUUID } from "node:crypto";
 import { createGroqSearchPlanner } from "./groq.mjs";
 import { mealTimeContext } from "./time-context.mjs";
 
-const affirmatives = new Set(["yes", "yes please", "place order", "confirm", "confirm order", "go ahead"]);
+const affirmatives = new Set([
+  "yes", "yes please", "yep", "yeah", "ok", "okay", "sure",
+  "confirm", "confirm order", "place order", "go ahead",
+  "haan", "ha", "theek hai", "order karo", "kar do",
+]);
 const idPattern = /\bD\d{4}\b/i;
+const sensitiveKeys = new Set(["confirmation_id", "token", "password", "authorization", "secret", "api_key", "session_token", "csrf_token"]);
+const timeSuggestionPattern = /\b(?:something nice|what should i eat|suggest something|i['’]?m hungry|what['’]?s good|kya khau|kuch accha)\b/i;
+const usualOrderPattern = /\b(?:my\s+usual|order\s+my\s+usual|last\s+order|same\s+as\s+last\s+time|reorder)\b|\busual\s+from\s+(.+)/i;
+
+function isAffirmative(text) {
+  const normalized = String(text ?? "").toLowerCase().replace(/[.!?,;:\s]+$/g, "").trim();
+  return affirmatives.has(normalized);
+}
+
+function sanitizeTraceInput(value) {
+  if (Array.isArray(value)) return value.map(sanitizeTraceInput);
+  if (!value || typeof value !== "object") return value;
+  const out = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (sensitiveKeys.has(key.toLowerCase())) out[key] = "[redacted]";
+    else out[key] = sanitizeTraceInput(entry);
+  }
+  return out;
+}
+
+function summarizeToolResult(name, args, data) {
+  if (name === "search_restaurants") {
+    const count = (data?.restaurants ?? data?.results ?? []).length;
+    return count ? `Found ${count} restaurant${count === 1 ? "" : "s"}.` : "No matching restaurants found.";
+  }
+  if (name === "get_menu") {
+    const count = (data?.dishes ?? []).length;
+    const label = data?.restaurant?.name ?? args?.restaurant_id ?? "restaurant";
+    return `Loaded menu for ${label} (${count} dish${count === 1 ? "" : "es"}).`;
+  }
+  if (name === "view_cart") {
+    const count = (data?.lines ?? []).length;
+    return `Cart has ${count} line${count === 1 ? "" : "s"}, total ₹${data?.total_inr ?? 0}.`;
+  }
+  if (name === "add_to_cart") {
+    if (args?.operation === "constraints_only") return "Saved cart constraints.";
+    const op = args?.operation ?? "add";
+    const dish = args?.dish_id ? ` ${args.dish_id}` : "";
+    const qty = Number.isInteger(args?.quantity) ? ` (qty ${args.quantity})` : "";
+    return `Cart ${op}${dish}${qty}.`;
+  }
+  if (name === "preview_order") {
+    return data?.total_inr !== undefined
+      ? `Preview ready: ₹${data.total_inr}, ETA ${data.eta_minutes ?? "?"} min.`
+      : "Preview blocked; review cart.";
+  }
+  if (name === "place_order") {
+    if (data?.code === "SECOND_CONFIRMATION_REQUIRED") return `Second confirmation required for ₹${data.total_inr}.`;
+    return `Order ${data?.order_id ?? "placed"} (${data?.status ?? "OK"}).`;
+  }
+  if (name === "track_order") return `Order ${data?.order_id ?? "latest"}: ${data?.status ?? "unknown"}.`;
+  if (name === "cancel_order") return `Order ${data?.order_id ?? args?.order_id ?? "unknown"}: ${data?.status ?? "unknown"}.`;
+  return `${name} completed.`;
+}
+
+function parseQuickQuantity(turn) {
+  if (/\b(?:make it three|make it 3|teen kar do)\b/i.test(turn)) return 3;
+  if (/\b(?:make it two|make it 2|do kar do)\b/i.test(turn)) return 2;
+  return null;
+}
+
+function matchCartLineForSwap(turn, lines) {
+  if (!Array.isArray(lines) || !lines.length) return null;
+  if (lines.length === 1) return lines[0];
+  const explicitId = turn.match(idPattern)?.[0]?.toUpperCase();
+  if (explicitId) {
+    const byId = lines.filter((line) => line.dish_id === explicitId);
+    if (byId.length === 1) return byId[0];
+  }
+  const ref = /\bswap\s+(?:the\s+|my\s+)?(.+?)\s+(?:for|to|with)\b/i.exec(turn)?.[1]?.trim().toLowerCase();
+  if (!ref) return null;
+  const exact = lines.filter((line) => line.name?.toLowerCase() === ref);
+  if (exact.length === 1) return exact[0];
+  const partial = lines.filter((line) => line.name?.toLowerCase().includes(ref));
+  return partial.length === 1 ? partial[0] : null;
+}
+
+async function getOrderHistory({ mcpUrl, userId, token, listOrders }) {
+  try {
+    const raw = typeof listOrders === "function"
+      ? await listOrders(userId, token)
+      : await (async () => {
+        const endpoint = new URL("/api/orders", mcpUrl);
+        const response = await fetch(endpoint, { headers: { Authorization: `Bearer ${token}` } });
+        if (!response.ok) return [];
+        return response.json();
+      })();
+    if (Array.isArray(raw)) return raw;
+    return Array.isArray(raw?.orders) ? raw.orders : [];
+  } catch {
+    return [];
+  }
+}
 
 function createRemoteClient(baseUrl, token) {
   const endpoint = new URL("/mcp", baseUrl);
@@ -99,7 +196,7 @@ function publicPreview(preview) {
 }
 
 /** The optional store persists turn identities and state, never raw capabilities. */
-export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://127.0.0.1:3000/mcp", maxCalls = 4, store, searchPlanner = createGroqSearchPlanner() } = {}) {
+export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://127.0.0.1:3000/mcp", maxCalls = 4, store, searchPlanner = createGroqSearchPlanner(), listOrders } = {}) {
   const pending = new Map();
   const core = async function handleTurn({ userId, token, text, conversationId = "default", previousState }) {
     if (!userId || !token) throw new TypeError("Authenticated userId and bearer token are required.");
@@ -112,6 +209,7 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       let calls = 0;
       const toolSequence = [];
       const toolActions = [];
+      const toolTrace = [];
       const call = async (name, args = {}) => {
         if (calls >= maxCalls) throw new Error("Turn tool-call limit reached.");
         calls += 1;
@@ -119,20 +217,25 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         if (name === "add_to_cart") toolActions.push({ name, operation: args.operation ?? "add", dish_id: args.dish_id ?? null, quantity: Number.isInteger(args.quantity) ? args.quantity : null });
         else if (name === "place_order") toolActions.push({ name, stage: "approval" });
         else if (name === "cancel_order") toolActions.push({ name, order_id_present: Boolean(args.order_id) });
+        const safeInput = sanitizeTraceInput(args);
         const response = await client.callTool({ name, arguments: args });
         if (response.isError) {
           const failure = response.structuredContent?.error;
-          const cause = new Error(failure?.message || `${name} failed`);
+          const message = failure?.message || `${name} failed`;
+          toolTrace.push({ tool: name, input: safeInput, summary: `Error: ${message}` });
+          const cause = new Error(message);
           if (failure?.code) cause.code = failure.code;
           throw cause;
         }
-        return structuredOf(response);
+        const structured = structuredOf(response);
+        toolTrace.push({ tool: name, input: safeInput, summary: summarizeToolResult(name, args, structured) });
+        return structured;
       };
       const result = await (async () => {
       const active = pending.get(key);
       if (!active && ["awaiting_approval", "awaiting_second_approval"].includes(previousState)) {
         await call("add_to_cart", { operation: "constraints_only" });
-        if (affirmatives.has(turn.toLowerCase())) return { reply: "That approval expired after a restart or another session. Please request a fresh preview.", state: "editing" };
+        if (isAffirmative(turn)) return { reply: "That approval expired after a restart or another session. Please request a fresh preview.", state: "editing" };
       }
       const parsed = readConstraints(turn);
       if (parsed.unknownSafety || /\bvegan\b/i.test(turn)) {
@@ -159,7 +262,7 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
           return { reply: `I saved that exclusion for this cart and invalidated the old approval. ${summarizeCart(updated)}${updated.blockers?.length ? ` Checkout is blocked: ${updated.blockers.join(", ")}.` : ""}`, state: "editing", cart: updated };
         }
       }
-      if (active && affirmatives.has(turn.toLowerCase())) {
+      if (active && isAffirmative(turn)) {
         pending.delete(key);
         const placed = await call("place_order", { confirmation_id: active.confirmation_id });
         if (placed.code === "SECOND_CONFIRMATION_REQUIRED" && placed.confirmation_id) {
@@ -178,14 +281,81 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         if (!hasRestriction) await call("add_to_cart", { operation: "constraints_only" });
       }
 
-      if (/\bsomething nice\b/i.test(turn)) {
+      if (timeSuggestionPattern.test(turn)) {
         const time = mealTimeContext();
         return { reply: `Would you prefer a ${time.suggestion_hint}, something spicy, or a particular cuisine? (${time.reason})`, state: "clarifying", suggestions: ["Quick", "Spicy", "Choose cuisine"], time_context: time };
       }
+      const usualMatch = usualOrderPattern.exec(turn);
+      if (usualMatch) {
+        const requestedPlace = usualMatch[1]?.trim().replace(/[.!?]+$/, "");
+        const orders = await getOrderHistory({ mcpUrl, userId, token, listOrders });
+        if (!orders.length) {
+          return { reply: "You don’t have any past orders yet. Tell me what you’d like to eat and I’ll find verified options.", state: "clarifying" };
+        }
+        const candidates = requestedPlace
+          ? orders.filter((order) => {
+            const needle = requestedPlace.toLowerCase();
+            return String(order.restaurant_name ?? "").toLowerCase().includes(needle)
+              || String(order.restaurant_id ?? "").toLowerCase().includes(needle);
+          })
+          : orders;
+        const chosen = candidates[0];
+        if (!chosen) {
+          return { reply: `I couldn’t find a past order from ${requestedPlace}. Tell me what you’d like to order and I’ll search verified options.`, state: "clarifying" };
+        }
+        let lines = Array.isArray(chosen.lines) ? chosen.lines : Array.isArray(chosen.items) ? chosen.items : null;
+        if (!lines && chosen.order_id) {
+          try {
+            const detail = await call("track_order", { order_id: chosen.order_id });
+            if (Array.isArray(detail.lines)) lines = detail.lines;
+          } catch (cause) {
+            if (cause.code !== "NOT_FOUND") throw cause;
+          }
+        }
+        if (!lines?.length) {
+          return { reply: `Your last order ${chosen.order_id ?? ""} (${chosen.status ?? "completed"}, ₹${chosen.total_inr ?? "?"}) doesn’t list item details here. Which dish would you like to reorder?`.trim(), state: "clarifying", order: chosen };
+        }
+        const restaurantId = chosen.restaurant_id ?? lines[0]?.restaurant_id;
+        let menuDishes = null;
+        if (restaurantId && calls < maxCalls) {
+          const menu = await call("get_menu", { restaurant_id: restaurantId });
+          menuDishes = menu.dishes ?? [];
+        }
+        const unavailable = [];
+        for (const line of lines) {
+          const matchDish = menuDishes?.find((dish) => dish.dish_id === line.dish_id);
+          if (menuDishes && (!matchDish || matchDish.eligibility?.eligible === false)) {
+            unavailable.push(line.dish_name ?? line.name ?? line.dish_id);
+          }
+        }
+        if (unavailable.length) {
+          return { reply: `I checked your past order ${chosen.order_id ?? ""} against the live menu, but ${unavailable.join(", ")} is currently unavailable or ineligible under your constraints. Would you like a verified alternative?`, state: "clarifying", order: chosen };
+        }
+        let cart = null;
+        let addedCount = 0;
+        for (const line of lines) {
+          if (calls >= maxCalls) break;
+          const quantity = Number.isInteger(line.quantity) && line.quantity > 0 ? line.quantity : 1;
+          cart = await call("add_to_cart", { dish_id: line.dish_id, quantity });
+          addedCount += 1;
+        }
+        if (addedCount < lines.length) {
+          return { reply: `I added ${addedCount} of ${lines.length} items from your past order ${chosen.order_id ?? ""}. Say “cart” to review or “checkout” when ready.`, state: "editing", cart };
+        }
+        if (calls >= maxCalls) {
+          return { reply: `I re-verified and added your usual order ${chosen.order_id ?? ""} to the cart. Say “checkout” to preview and confirm.`, state: "editing", cart };
+        }
+        const preview = await call("preview_order");
+        if (!preview.confirmation_id) {
+          return { reply: preview.message ?? "I re-added your usual order, but checkout is blocked. Please review your cart.", state: "editing", cart: preview };
+        }
+        pending.set(key, { confirmation_id: preview.confirmation_id, stage: preview.stage ?? 1 });
+        return { reply: `Recalled your past order ${chosen.order_id ?? ""} and re-verified it against the live menu. ${showPreview(preview)} Reply “yes” or “place order” to confirm.`, state: "awaiting_approval", cart, preview: publicPreview(preview) };
+      }
       if (/\b(?:milder|less spicy|kam teekha)\b/i.test(turn)) {
         const cart = await call("view_cart");
-        if (cart.lines?.length !== 1) return { reply: "Which item should I check for a milder option?", state: "clarifying", cart };
-        const line = cart.lines[0];
+        const line = matchCartLineForSwap(turn, cart.lines);
+        if (!line) return { reply: "Which item should I check for a milder option?", state: "clarifying", cart };
         if (!line.restaurant_id) return { reply: "I couldn’t verify the restaurant for that item. Please name the dish ID you want to compare.", state: "clarifying", cart };
         const menu = await call("get_menu", { restaurant_id: line.restaurant_id });
         const dishes = menu.dishes ?? [];
@@ -200,17 +370,20 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
         const priceNote = candidate.price_inr === line.price_inr ? `same price ₹${candidate.price_inr}` : `₹${candidate.price_inr}`;
         return { reply: `Milder verified option: ${candidate.name} (${candidate.dish_id}), spice ${candidate.spice_level} instead of ${current.spice_level}, ${priceNote}. Your cart is unchanged; say “remove ${line.dish_id}” and “add ${candidate.dish_id}” if you’d like to switch.`, state: "choosing", cart, candidate };
       }
-      if (/\b(?:make it two|do kar do)\b/i.test(turn)) {
+      const quickQuantity = parseQuickQuantity(turn);
+      if (quickQuantity !== null) {
+        const word = quickQuantity === 3 ? "three" : "two";
+        const capWord = quickQuantity === 3 ? "Three" : "Two";
         const cart = await call("view_cart");
-        if (cart.lines?.length !== 1) return { reply: "Which item should I make two?", state: "clarifying", cart };
+        if (cart.lines?.length !== 1) return { reply: `Which item should I make ${word}?`, state: "clarifying", cart };
         const line = cart.lines[0];
         try {
-          const changed = await call("add_to_cart", { dish_id: line.dish_id, operation: "set", quantity: 2, expected_cart_version: cart.cart_version });
-          return { reply: `Set ${line.name} to two. ${summarizeCart(changed)}`, state: "editing", cart: changed };
+          const changed = await call("add_to_cart", { dish_id: line.dish_id, operation: "set", quantity: quickQuantity, expected_cart_version: cart.cart_version });
+          return { reply: `Set ${line.name} to ${word}. ${summarizeCart(changed)}`, state: "editing", cart: changed };
         } catch (cause) {
           if (cause.code === "OVER_REQUEST_CAP" || cause.code === "OVER_BUDGET") {
-            const proposedTotal = Number.isFinite(line.price_inr) ? `Two cost ₹${line.price_inr * 2}. ` : "";
-            return { reply: `${proposedTotal}That exceeds your active limit, so I kept your cart unchanged. ${summarizeCart(cart)} Would you like me to look for a pair within your limit?`, state: "editing", cart };
+            const proposedTotal = Number.isFinite(line.price_inr) ? `${capWord} cost ₹${line.price_inr * quickQuantity}. ` : "";
+            return { reply: `${proposedTotal}That exceeds your active limit, so I kept your cart unchanged. ${summarizeCart(cart)} Would you like me to look for a set within your limit?`, state: "editing", cart };
           }
           throw cause;
         }
@@ -301,7 +474,7 @@ export function createChatController({ mcpUrl = process.env.MCP_URL ?? "http://1
       }
       return { reply: `I found ${candidates.length} matching options. Here are the verified results; choose a dish ID to add it, or tell me what you want changed.`, state: "choosing", results };
       })();
-      return { ...result, tool_calls: calls, tool_sequence: toolSequence, tool_actions: toolActions };
+      return { ...result, tool_calls: calls, tool_sequence: toolSequence, tool_actions: toolActions, tool_trace: toolTrace };
     } finally {
       await client.close().catch(() => {});
     }
