@@ -2,6 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './tokens.css';
 import './style.css';
+import { OrderTrackerCard } from './components/OrderTrackerCard.jsx';
+import { TimeSuggestions } from './components/TimeSuggestions.jsx';
+import { ApiMcpDocs } from './components/ApiMcpDocs.jsx';
+import { AuthProfileModal } from './components/AuthProfileModal.jsx';
 
 const API = import.meta.env.VITE_API_URL || '';
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'];
@@ -135,6 +139,7 @@ function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteConsumed }
   const [group, setGroup] = useState(null);
   const [invite, setInvite] = useState('');
   const [showInvite, setShowInvite] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [joinCode, setJoinCode] = useState(pendingInvite);
   const [dishId, setDishId] = useState('');
@@ -197,9 +202,33 @@ function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteConsumed }
             {group.role === 'host' && invite && group.status === 'open' && (
               <div>
                 <div className="action-row">
-                  <button type="button" onClick={copyShareLink}>{copiedLink ? 'Link copied ✓' : 'Copy share link'}</button>
+                  <button type="button" onClick={() => setShareModalOpen(true)}>Share group link</button>
+                  <button type="button" onClick={copyShareLink}>{copiedLink ? 'Link copied ✓' : 'Copy link'}</button>
                   <button type="button" onClick={() => setShowInvite(v => !v)} aria-expanded={showInvite}>{showInvite ? 'Hide invite code' : 'Show invite code'}</button>
                 </div>
+                {shareModalOpen && (
+                  <>
+                    <button type="button" className="sheet-backdrop" aria-label="Close share dialog" onClick={() => setShareModalOpen(false)} />
+                    <div className="modal-dialog modal-sm" role="dialog" aria-modal="true" aria-label="Share group order link">
+                      <div className="tg-sheet-head">
+                        <div><h3>Share group link</h3><small>Friends join with their own safety profile</small></div>
+                        <button type="button" className="icon-close" aria-label="Close share dialog" onClick={() => setShareModalOpen(false)}>×</button>
+                      </div>
+                      <div className="modal-body step-stack">
+                        <label className="label-block">Shareable link
+                          <input className="tg-input mt-4" readOnly value={shareUrl} onFocus={e => e.target.select()} />
+                        </label>
+                        <div className="action-row">
+                          <button type="button" className="btn-primary" onClick={copyShareLink}>{copiedLink ? 'Link copied ✓' : 'Copy link'}</button>
+                          {typeof navigator !== 'undefined' && navigator.share && (
+                            <button type="button" className="btn-ghost" onClick={() => navigator.share({ title: 'Order together on Twiggy Genie', text: 'Join my group order and suggest dishes!', url: shareUrl }).catch(() => {})}>Share…</button>
+                          )}
+                        </div>
+                        <p className="muted-note m-0">Only you (the host) can add friend suggestions to your cart and approve checkout.</p>
+                      </div>
+                    </div>
+                  </>
+                )}
                 {showInvite && (
                   <div className="mt-8">
                     <label htmlFor="group-share-link">Shareable group link</label>
@@ -250,6 +279,10 @@ function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteConsumed }
 
 function App() {
   const [token, setToken] = useState('');
+  const [authMode, setAuthMode] = useState('none'); // none | bearer | cookie
+  const [csrfToken, setCsrfToken] = useState('');
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [pastOrders, setPastOrders] = useState([]);
   const [profile, setProfile] = useState(null);
   const [cart, setCart] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -562,18 +595,38 @@ function App() {
     };
   }, [token, order?.order_id]);
 
+  const hasSession = Boolean(token || authMode === 'cookie');
+
   async function api(path, init = {}) {
+    const method = (init.method || 'GET').toUpperCase();
+    const isMutation = !['GET', 'HEAD'].includes(method);
     const res = await fetch(`${API}${path}`, {
       ...init,
-      headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init.headers },
+      credentials: 'include',
+      headers: {
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(isMutation && csrfToken && !token ? { 'X-CSRF-Token': csrfToken } : {}),
+        ...init.headers,
+      },
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.message || `${path} failed (${res.status})`);
     return data;
   }
 
+  async function loadPastOrders(overrideToken = token) {
+    try {
+      const headers = overrideToken ? { Authorization: `Bearer ${overrideToken}` } : {};
+      const res = await fetch(`${API}/api/orders`, { credentials: 'include', headers });
+      if (!res.ok) return;
+      const data = await res.json();
+      setPastOrders(Array.isArray(data.orders) ? data.orders : []);
+    } catch { /* ignore */ }
+  }
+
   async function loadRestaurants(tok = token, query = selectedCuisine || searchQuery) {
-    if (!tok) return;
+    if (!tok && authMode !== 'cookie') return;
     setLoadingList(true);
     try {
       const qs = new URLSearchParams();
@@ -581,14 +634,19 @@ function App() {
       if (filters.vegOnly) qs.set('veg', 'veg');
       if (filters.spicy) qs.set('min_spice_level', '3');
       if (filters.budget) qs.set('max_price', '300');
-      const data = await api(`/api/restaurants?${qs.toString()}`, { headers: { Authorization: `Bearer ${tok}` } });
-      setRestaurants(Array.isArray(data.restaurants) ? data.restaurants : []);
+      const headers = tok ? { Authorization: `Bearer ${tok}` } : {};
+      const res = await fetch(`${API}/api/restaurants?${qs.toString()}`, { credentials: 'include', headers });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) setRestaurants(Array.isArray(data.restaurants) ? data.restaurants : []);
     } catch { /* graceful */ } finally { setLoadingList(false); }
   }
 
   useEffect(() => {
-    if (token) loadRestaurants(token, selectedCuisine || searchQuery);
-  }, [token, selectedCuisine, filters.vegOnly, filters.spicy, filters.budget]);
+    if (hasSession) {
+      loadRestaurants(token, selectedCuisine || searchQuery);
+      loadPastOrders(token);
+    }
+  }, [token, authMode, selectedCuisine, filters.vegOnly, filters.spicy, filters.budget]);
 
   const displayedRestaurants = useMemo(() => {
     const list = [...restaurants];
@@ -619,10 +677,13 @@ function App() {
       const data = await created.json();
       if (!created.ok || !data.token) throw new Error(data.message || 'Could not create profile.');
       setToken(data.token);
+      setAuthMode('bearer');
+      setCsrfToken('');
       const headers = { Authorization: `Bearer ${data.token}` };
       const [p, c] = await Promise.all([fetch(`${API}/api/profile`, { headers }), fetch(`${API}/api/cart`, { headers })]);
       setProfile(await p.json());
       setCart(await c.json());
+      await loadPastOrders(data.token);
       setSaveState('saved');
       setTimeout(() => { setShowWizard(false); setSaveState('idle'); }, 650);
     } catch (e) {
@@ -631,15 +692,63 @@ function App() {
     }
   }
 
+  async function handleSignup(payload) {
+    const res = await fetch(`${API}/api/auth/signup`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || 'Sign up failed.');
+    setToken(''); setAuthMode('cookie'); setCsrfToken(data.csrf_token || '');
+    const [p, c] = await Promise.all([fetch(`${API}/api/profile`, { credentials: 'include' }), fetch(`${API}/api/cart`, { credentials: 'include' })]);
+    setProfile(await p.json()); setCart(await c.json()); setShowWizard(false);
+    await loadPastOrders('');
+  }
+
+  async function handleLogin(payload) {
+    const res = await fetch(`${API}/api/auth/login`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || 'Invalid email or password.');
+    setToken(''); setAuthMode('cookie'); setCsrfToken(data.csrf_token || '');
+    const [p, c] = await Promise.all([fetch(`${API}/api/profile`, { credentials: 'include' }), fetch(`${API}/api/cart`, { credentials: 'include' })]);
+    setProfile(await p.json()); setCart(await c.json()); setShowWizard(false);
+    await loadPastOrders('');
+  }
+
+  async function handleLogout() {
+    if (authMode === 'cookie') {
+      await fetch(`${API}/api/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: csrfToken ? { 'X-CSRF-Token': csrfToken } : {},
+      }).catch(() => {});
+    }
+    setToken(''); setAuthMode('none'); setCsrfToken(''); setProfile(null); setCart(null); setPastOrders([]); setOrder(null); setPreview(null); setShowWizard(true);
+  }
+
+  async function handleSaveProfile(patch) {
+    const updated = await api('/api/profile', { method: 'PATCH', body: JSON.stringify(patch) });
+    setProfile(updated);
+    setPreview(null);
+    await loadRestaurants(token, selectedCuisine || searchQuery);
+  }
+
   async function refreshCart() {
-    if (!token) return;
+    if (!hasSession) return;
     const next = await api('/api/cart');
     setCart(next);
     setPreview(null);
   }
 
   async function editCartQty(dishId, quantity) {
-    if (!token) { wizardRef.current?.scrollIntoView({ behavior: 'smooth' }); showToast('Personalize your city & diet first.'); return; }
+    if (!hasSession) { wizardRef.current?.scrollIntoView({ behavior: 'smooth' }); showToast('Personalize your city & diet first.'); return; }
     setAdding(dishId);
     try {
       const next = await api('/api/cart', {
@@ -660,12 +769,17 @@ function App() {
     setText(''); setBusy(true);
     let messageId;
     try {
-      if (!token) throw new Error('Create a demo profile first to chat with Genie.');
+      if (!hasSession) throw new Error('Sign in or create a demo profile first to chat with Genie.');
       messageId = crypto.randomUUID();
       setMessages(m => [...m, { id: messageId, role: 'assistant', text: '' }]);
       const res = await fetch(`${API}/api/chat/stream`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(csrfToken && !token ? { 'X-CSRF-Token': csrfToken } : {}),
+        },
         body: JSON.stringify({ text: input, turn_id: crypto.randomUUID() }),
       });
       if (!res.ok) throw new Error(`Genie is unavailable (${res.status}).`);
@@ -724,7 +838,8 @@ function App() {
           </button>
 
           <div className="tg-header-actions">
-            <button type="button" className="btn-ghost" onClick={() => { setShowWizard(true); wizardRef.current?.scrollIntoView({ behavior: 'smooth' }); }}>
+            <a href="#docs" className="btn-nav-link">API &amp; MCP</a>
+            <button type="button" className="btn-ghost" onClick={() => setAuthModalOpen(true)}>
               {profile ? 'Profile' : 'Sign in'}
             </button>
             <button ref={cartTriggerRef} type="button" className="btn-cart" aria-controls="mobile-cart-panel" aria-expanded={cartOpen} onClick={() => setCartOpen(true)}>
@@ -879,6 +994,51 @@ function App() {
           </section>
         )}
 
+        <TimeSuggestions
+          onPickCuisine={q => {
+            setSelectedCuisine(q);
+            document.getElementById('listings')?.scrollIntoView({ behavior: 'smooth' });
+          }}
+          onToggleFilter={key => {
+            setFilters(f => ({ ...f, [key]: true }));
+            document.getElementById('listings')?.scrollIntoView({ behavior: 'smooth' });
+          }}
+          onAskGenie={prompt => sendChat(prompt)}
+        />
+
+        {profile && pastOrders.length > 0 && (() => {
+          const seenDish = new Set();
+          const usualItems = pastOrders
+            .flatMap(o => (o.lines || []).map(l => ({ ...l, order_status: o.status })))
+            .filter(l => {
+              if (!l.dish_id || seenDish.has(l.dish_id)) return false;
+              seenDish.add(l.dish_id);
+              return true;
+            })
+            .slice(0, 4);
+          if (!usualItems.length) return null;
+          return (
+            <section className="usual-section container" aria-label="Your usual orders">
+              <div className="section-head">
+                <h2>Order again · Your usual</h2>
+                <button type="button" className="btn-ghost" onClick={() => sendChat('order my usual')}>Ask Genie for usual</button>
+              </div>
+              <div className="usual-grid">
+                {usualItems.map(item => (
+                  <div className="usual-card" key={item.dish_id}>
+                    <img src={getFoodImage(item.dish_name, item.restaurant_name)} alt={item.dish_name || item.dish_id} />
+                    <div className="usual-copy">
+                      <b>{item.dish_name || item.dish_id}</b>
+                      <small>{item.restaurant_name || 'Past kitchen'}{item.unit_price_inr ? ` · ₹${item.unit_price_inr}` : ''}</small>
+                    </div>
+                    <button type="button" className="btn-add" onClick={() => sendChat(item.restaurant_name ? `usual from ${item.restaurant_name}` : 'order my usual')}>REORDER</button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          );
+        })()}
+
         <section id="listings" className="tg-section" aria-label="Restaurants">
           <div className="filter-bar">
             <div className="container filter-row">
@@ -1025,6 +1185,7 @@ function App() {
             )}
           </div>
         </section>
+        <ApiMcpDocs />
       </main>
 
       <footer className="tg-footer">
@@ -1033,6 +1194,7 @@ function App() {
           <nav className="tg-footer-links" aria-label="Footer">
             <a href="#top">Home</a>
             <a href="#listings">Restaurants</a>
+            <a href="#docs">API &amp; MCP</a>
             <a href="https://github.com/PushkarPrabhath27/Twiggy-Genie" target="_blank" rel="noreferrer">GitHub</a>
           </nav>
           <p className="tg-disclaimer">Simulated ordering only. No payment or delivery. Every menu constraint is verified server-side over live MCP.</p>
@@ -1061,6 +1223,7 @@ function App() {
                   {m.role === 'assistant' && <span className="chat-mini-avatar" aria-hidden="true">G</span>}
                   <div className="chat-bubble">
                     <div>{m.text || m.statusNote}</div>
+                    {m.orderEvent && <OrderTrackerCard order={m.orderEvent} compact />}
                     {(m.toolTrace?.length > 0 || m.toolSequence?.length > 0) && (
                       <details className="trace-mini">
                         <summary>Verified via {m.toolCalls ?? m.toolTrace?.length ?? m.toolSequence.length} MCP calls</summary>
@@ -1204,25 +1367,44 @@ function App() {
         </>
       )}
 
-      {/* Full-Screen Order Confirmation Takeover */}
+      {/* Animated Live Order Tracking Overlay */}
       {showConfirm && order && (
         <div className="confirm-overlay" role="dialog" aria-modal="true" aria-label="Order confirmed">
-          <div className="confirm-card">
-            <svg className="confirm-svg" viewBox="0 0 56 56" aria-hidden="true">
-              <circle className="confirm-circle" cx="28" cy="28" r="26" />
-              <path className="confirm-check" d="M16 29l8 8 16-16" />
-            </svg>
-            <h2>Order placed!</h2>
-            <p>Reference <strong>{order.order_id}</strong> · Status: <strong>{order.status}</strong></p>
-            <p className="txt-muted-xs">Simulated order — no payment or delivery.</p>
+          <div className="confirm-card confirm-card-wide">
+            <h2>{order.status === 'DELIVERED' ? 'Order delivered!' : order.status === 'CANCELLED' ? 'Order cancelled' : 'Live order tracking'}</h2>
+            <OrderTrackerCard order={order} />
+            <p className="txt-muted-xs mt-12">Simulated order — no payment or delivery.</p>
             <div className="confirm-actions">
               <button type="button" className="btn-ghost" onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}`)); } catch (e) { showToast(e.message); } }}>Refresh tracking</button>
-              <button type="button" className="btn-ghost" onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}/cancel`, { method: 'POST', body: JSON.stringify({}) })); } catch (e) { showToast(e.message); } }}>Cancel order</button>
-              <button type="button" className="btn-primary" onClick={() => setShowConfirm(false)}>Done</button>
+              {!['DELIVERED', 'CANCELLED'].includes(order.status) && (
+                <button type="button" className="btn-ghost" onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}/cancel`, { method: 'POST', body: JSON.stringify({}) })); } catch (e) { showToast(e.message); } }}>Cancel order</button>
+              )}
+              <button type="button" className="btn-primary" onClick={() => setShowConfirm(false)}>Minimize</button>
             </div>
           </div>
         </div>
       )}
+
+      {/* Floating Active Order Pill */}
+      {!showConfirm && order && !['DELIVERED', 'CANCELLED'].includes(order.status) && (
+        <button type="button" className="live-order-pill" onClick={() => setShowConfirm(true)}>
+          <span className="ist-live-dot" aria-hidden="true" />
+          <span>{order.status.replaceAll('_', ' ')}</span>
+          <small>Track</small>
+        </button>
+      )}
+
+      <AuthProfileModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        profile={profile}
+        authMode={authMode}
+        onSignup={handleSignup}
+        onLogin={handleLogin}
+        onLogout={handleLogout}
+        onSaveProfile={handleSaveProfile}
+        onQuickDemo={() => startSession()}
+      />
     </div>
   );
 }
