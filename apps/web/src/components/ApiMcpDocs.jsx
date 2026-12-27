@@ -38,29 +38,47 @@ export function ApiMcpDocs() {
 
   async function copy(id, text) {
     try {
-      await navigator.clipboard?.writeText(text);
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(text);
       setCopied(id);
       setTimeout(() => setCopied(''), 1800);
-    } catch { /* ignore */ }
+    } catch { setCopied(`${id}-failed`); }
+  }
+
+  function onTabKeyDown(event) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const tabs = [...event.currentTarget.querySelectorAll('[role="tab"]')];
+    const current = tabs.indexOf(document.activeElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+      : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    event.preventDefault();
+    tabs[next]?.click();
+    tabs[next]?.focus();
   }
 
   return (
     <section id="docs" className="docs-section container" aria-label="API and MCP Reference">
+      <details className="docs-disclosure">
+        <summary>For developers <span aria-hidden="true">↗</span></summary>
       <div className="docs-card">
         <div className="docs-head">
           <div>
             <span className="wizard-kicker">Developer Reference</span>
-            <h2>Commerce API (M2) &amp; Remote MCP (M3)</h2>
-            <p className="muted-note m-0">Connect Claude Desktop, Cursor, MCP Inspector, or any HTTP client directly to this live instance.</p>
+            <h2>Commerce API &amp; Remote MCP</h2>
+            <p className="muted-note m-0">Connect an MCP client or HTTP client to this instance.</p>
           </div>
-          <div className="docs-tabs" role="tablist" aria-label="Documentation sections">
-            <button type="button" role="tab" aria-selected={tab === 'mcp'} className={tab === 'mcp' ? 'active' : ''} onClick={() => setTab('mcp')}>MCP Server (M3)</button>
-            <button type="button" role="tab" aria-selected={tab === 'api'} className={tab === 'api' ? 'active' : ''} onClick={() => setTab('api')}>Commerce API (M2)</button>
+          <div className="docs-tabs" role="tablist" aria-label="Documentation sections" onKeyDown={onTabKeyDown}>
+            <button id="docs-tab-mcp" aria-controls="docs-tab-panel" tabIndex={tab === 'mcp' ? 0 : -1} type="button" role="tab" aria-selected={tab === 'mcp'} className={tab === 'mcp' ? 'active' : ''} onClick={() => setTab('mcp')}>MCP Server</button>
+            <button id="docs-tab-api" aria-controls="docs-tab-panel" tabIndex={tab === 'api' ? 0 : -1} type="button" role="tab" aria-selected={tab === 'api'} className={tab === 'api' ? 'active' : ''} onClick={() => setTab('api')}>Commerce API</button>
           </div>
         </div>
 
+        <div className="docs-flow" aria-label="How an order request is checked">
+          <span>Genie</span><span aria-hidden="true">→</span><span>MCP tools</span><span aria-hidden="true">→</span><span>Safety checks</span><span aria-hidden="true">→</span><span>Kitchen</span>
+        </div>
+
         {tab === 'mcp' ? (
-          <div className="docs-body">
+          <div id="docs-tab-panel" role="tabpanel" aria-labelledby="docs-tab-mcp" className="docs-body">
             <div className="docs-meta-grid">
               <div className="docs-stat"><span>Endpoint (Streamable HTTP)</span><code>{origin}/mcp</code></div>
               <div className="docs-stat"><span>Auth Header</span><code>Authorization: Bearer &lt;TOKEN&gt;</code></div>
@@ -70,7 +88,7 @@ export function ApiMcpDocs() {
             <div className="docs-code-block">
               <div className="docs-code-head">
                 <span>1. Mint a per-user bearer token</span>
-                <button type="button" onClick={() => copy('token', tokenCurl)}>{copied === 'token' ? 'Copied ✓' : 'Copy curl'}</button>
+                <button type="button" onClick={() => copy('token', tokenCurl)}>{copied === 'token' ? 'Copied ✓' : copied === 'token-failed' ? 'Copy unavailable' : 'Copy curl'}</button>
               </div>
               <pre><code>{tokenCurl}</code></pre>
             </div>
@@ -93,11 +111,11 @@ export function ApiMcpDocs() {
             </div>
           </div>
         ) : (
-          <div className="docs-body">
+          <div id="docs-tab-panel" role="tabpanel" aria-labelledby="docs-tab-api" className="docs-body">
             <div className="docs-code-block">
               <div className="docs-code-head">
                 <span>Example: filter restaurants with ETA &amp; diet checks</span>
-                <button type="button" onClick={() => copy('search', searchCurl)}>{copied === 'search' ? 'Copied ✓' : 'Copy curl'}</button>
+                <button type="button" onClick={() => copy('search', searchCurl)}>{copied === 'search' ? 'Copied ✓' : copied === 'search-failed' ? 'Copy unavailable' : 'Copy curl'}</button>
               </div>
               <pre><code>{searchCurl}</code></pre>
             </div>
@@ -127,6 +145,7 @@ export function ApiMcpDocs() {
           </div>
         )}
       </div>
+      </details>
     </section>
   );
 }

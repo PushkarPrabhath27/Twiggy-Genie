@@ -2,6 +2,16 @@
 
 This is the persistent execution record. `Pending` means no implementation or evidence is claimed yet.
 
+## Current takeover checkpoint (2026-12-26)
+
+The table below is an earlier implementation checkpoint. For the current deployment, database and CI claims use `docs/HANDOFF.md`; for the active UI brief, see `docs/REDESIGN_STATUS.md` and `docs/REDESIGN_BASELINE.md`. The previous Render PostgreSQL expiry and local edge probe notes below describe an older hosting arrangement and should not be treated as the current Supabase configuration.
+
+- Branch: `feat/experience-redesign` from clean `main` commit `351f2f7`.
+- Existing production readiness check: `/health/ready` returned HTTP 200 with `{ "ok": true }` before this branch was deployed.
+- Phase 0 baseline: 15 Playwright passed, 3 skipped; 21 server unit passed, 2 PostgreSQL dependent skipped. OneDrive blocked default Vite esbuild config loading; web scripts now use Vite's runner config loader and `pnpm build` passes.
+- Phase 0 corrections passed local gates: `pnpm build` (28 Vite modules), server tests (22 passed, 2 PostgreSQL dependent skips), full Playwright (35 passed, 3 expected skips, 0 failed), and independent adversarial browser cases (6 passed). Ten fixture screenshots at 390px and 1440px are in `docs/screenshots/redesign-phase0/`; see `docs/REDESIGN_PHASE0_EVIDENCE.md`.
+- Phase 1–8 visual and motion work, release merge, CI and live deployment verification remain pending.
+
 | Requirement | Owner | State | Evidence | Next action / blocker |
 |---|---|---|---|---|
 | M1 identity and isolated persistence | Lead + data | Eval auth, profile invalidation, isolation and account auth basics verified | Hosted runs through `ee5252e` passed cookie signup/login/logout, CSRF denial and token isolation | Add expiry and revocation tests |

@@ -110,32 +110,16 @@ async function readChatStream(response, onEvent) {
   }
 }
 
-function useCountUpAll(targets, duration = 800) {
-  const [values, setValues] = useState(targets.map(() => 0));
-  const started = useRef(false);
-  const ref = useRef(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const obs = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting || started.current) return;
-      started.current = true;
-      const start = performance.now();
-      const tick = now => {
-        const p = Math.min(1, (now - start) / duration);
-        const ease = 1 - Math.pow(1 - p, 3);
-        setValues(targets.map(t => Math.round(t * ease)));
-        if (p < 1) requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    }, { threshold: 0.1 });
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, []);
-  return [ref, values];
+function formatGenieReply(reply) {
+  return String(reply ?? 'Checked.').replace('choose a dish ID to add it', 'tap ADD on a dish to add it');
 }
 
-function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteConsumed }) {
+function sameCartLines(left, right) {
+  const lines = cart => (cart?.lines ?? []).map(line => `${line.dish_id}:${line.quantity}`).sort();
+  return JSON.stringify(lines(left)) === JSON.stringify(lines(right));
+}
+
+function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteConsumed, availableDishes = [], onGroupChange, refreshKey = 0 }) {
   const [group, setGroup] = useState(null);
   const [invite, setInvite] = useState('');
   const [showInvite, setShowInvite] = useState(false);
@@ -143,6 +127,9 @@ function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteConsumed }
   const [copiedLink, setCopiedLink] = useState(false);
   const [joinCode, setJoinCode] = useState(pendingInvite);
   const [dishId, setDishId] = useState('');
+  const [dishSearch, setDishSearch] = useState('');
+  const [manualIdOpen, setManualIdOpen] = useState(false);
+  const [searchedDishes, setSearchedDishes] = useState([]);
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -152,7 +139,24 @@ function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteConsumed }
     setBusy(true); setError(''); setNotice('');
     try { await action(); } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
-  async function load(id) { setGroup(await api(`/api/groups/${id}`)); }
+  async function load(id) {
+    const next = await api(`/api/groups/${id}`);
+    setGroup(next);
+    onGroupChange?.(next);
+  }
+  useEffect(() => { if (refreshKey && group?.group_id) load(group.group_id).catch(() => {}); }, [refreshKey]);
+  useEffect(() => {
+    if (!dishSearch.trim()) { setSearchedDishes([]); return; }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const result = await api(`/api/restaurants?query=${encodeURIComponent(dishSearch.trim())}`);
+        if (!cancelled) setSearchedDishes((result.restaurants ?? []).flatMap(r => (r.dishes ?? []).map(d => ({ ...d, restaurant_name: r.name, cuisine: r.cuisine }))));
+      } catch { if (!cancelled) setSearchedDishes([]); }
+    }, 200);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [dishSearch]);
+  const dishMatches = [...searchedDishes, ...availableDishes].filter((d, index, list) => list.findIndex(item => item.dish_id === d.dish_id) === index && `${d.name} ${d.restaurant_name}`.toLowerCase().includes(dishSearch.toLowerCase())).slice(0, 8);
   useEffect(() => {
     if (!pendingInvite || group || autoJoinedRef.current === pendingInvite) return;
     autoJoinedRef.current = pendingInvite;
@@ -240,13 +244,22 @@ function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteConsumed }
               </div>
             )}
             {group.status === 'open' && (
-              <form className="group-suggest" onSubmit={e => { e.preventDefault(); run(async () => { await api(`/api/groups/${group.group_id}/proposals`, { method: 'POST', body: JSON.stringify({ dish_id: dishId.trim().toUpperCase(), quantity: Number(quantity) }) }); await onCartChanged(); setDishId(''); setQuantity(1); setNotice('Suggestion sent. The host must accept it before it reaches their cart.'); await load(group.group_id); }); }}>
-                <label htmlFor="group-dish">Suggest a dish by its catalogue ID</label>
+              <form className="group-suggest" onSubmit={e => { e.preventDefault(); if (!dishId.trim()) { setError('Choose a dish before suggesting it.'); return; } run(async () => { await api(`/api/groups/${group.group_id}/proposals`, { method: 'POST', body: JSON.stringify({ dish_id: dishId.trim().toUpperCase(), quantity: Number(quantity) }) }); await onCartChanged(); setDishId(''); setDishSearch(''); setQuantity(1); setNotice('Suggestion sent. The host must accept it before it reaches their cart.'); await load(group.group_id); }); }}>
+                <p className="muted-note m-0">Search and choose a dish to suggest.</p>
+                <input className="group-dish-picker tg-input" aria-label="Search dishes to suggest" value={dishSearch} onChange={e => { setDishSearch(e.target.value); setDishId(''); }} placeholder="Search dishes" />
+                {dishSearch && dishMatches.length > 0 && <div className="group-dish-options" role="listbox" aria-label="Matching dishes">
+                  {dishMatches.map(d => <button className="group-dish-option" type="button" role="option" aria-selected={dishId === d.dish_id} key={d.dish_id} onClick={() => { setDishId(d.dish_id); setDishSearch(d.name); }}><img src={getFoodImage(d.name, d.cuisine)} alt="" /><span>{d.name}<small>{d.restaurant_name} · ₹{d.price_inr}</small></span></button>)}
+                </div>}
+                {dishId && !manualIdOpen && <p className="group-selected-dish">Selected: {dishSearch}</p>}
+                <details className="group-manual-id" onToggle={e => setManualIdOpen(e.currentTarget.open)}>
+                  <summary>Enter catalogue ID instead</summary>
+                  <label htmlFor="group-dish">Suggest a dish by its catalogue ID</label>
+                  <input id="group-dish" className="w-dish" value={dishId} onChange={e => setDishId(e.target.value)} placeholder="D0001" pattern="[dD][0-9]{4}" required={manualIdOpen} />
+                </details>
                 <div>
-                  <input id="group-dish" className="w-dish" value={dishId} onChange={e => setDishId(e.target.value)} placeholder="D0001" pattern="[dD][0-9]{4}" required />
                   <label htmlFor="group-quantity">Qty</label>
                   <input id="group-quantity" className="w-qty" type="number" min="1" max="10" value={quantity} onChange={e => setQuantity(e.target.value)} required />
-                  <button disabled={busy}>Suggest</button>
+                  <button disabled={busy || !dishId.trim()}>Suggest</button>
                 </div>
               </form>
             )}
@@ -255,7 +268,7 @@ function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteConsumed }
               {group.proposals?.length ? (
                 <ul>{group.proposals.map(p => (
                   <li key={p.id}>
-                    <span><strong>{p.name} · {p.dish_id}</strong><br /><small>Qty {p.quantity}{p.subtotal_inr != null ? ` · ₹${p.subtotal_inr}` : ''} · {p.status}{p.proposed_by_me ? ' · Your suggestion' : ''}</small></span>
+                    <span><strong>{p.name}</strong><br /><small>Qty {p.quantity}{p.subtotal_inr != null ? ` · ₹${p.subtotal_inr}` : ''} · {p.status}{p.proposed_by_me ? ' · Your suggestion' : ''}</small></span>
                     {group.role === 'host' && group.status === 'open' && p.status === 'pending' && (
                       <button disabled={busy} onClick={() => run(async () => { await api(`/api/groups/${group.group_id}/proposals/${p.id}/accept`, { method: 'POST', body: JSON.stringify({}) }); await onCartChanged(); await load(group.group_id); setNotice('Suggestion added to your cart. Review it before checkout.'); })}>Add to my cart</button>
                     )}
@@ -288,6 +301,9 @@ function App() {
   const [preview, setPreview] = useState(null);
   const [order, setOrder] = useState(null);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [chatTrackedOrderId, setChatTrackedOrderId] = useState('');
+  const [activeGroup, setActiveGroup] = useState(null);
+  const [groupRefreshKey, setGroupRefreshKey] = useState(0);
   const [pendingGroupInvite, setPendingGroupInvite] = useState(() => {
     try {
       const p = new URLSearchParams(window.location.search);
@@ -317,7 +333,14 @@ function App() {
   const [chatOpen, setChatOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [badgeBounce, setBadgeBounce] = useState(false);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState(null);
+  const [cartConflict, setCartConflict] = useState(null);
+  const [replacingCart, setReplacingCart] = useState(false);
+  const [newReply, setNewReply] = useState(false);
+  const [quoteSeconds, setQuoteSeconds] = useState(0);
+  const [placingOrder, setPlacingOrder] = useState(false);
+  const [slidePosition, setSlidePosition] = useState(0);
+  const [locationOpen, setLocationOpen] = useState(false);
   const [adding, setAdding] = useState('');
 
   const [text, setText] = useState('');
@@ -340,18 +363,82 @@ function App() {
   const cartTriggerRef = useRef(null);
   const cartPanelRef = useRef(null);
   const wizardRef = useRef(null);
+  const chatScrollRef = useRef(null);
+  const chatAtBottomRef = useRef(true);
+  const chatUserScrollRef = useRef(false);
+  const latestOrderRef = useRef(null);
+  const restaurantRequestRef = useRef(0);
+  const conflictDialogRef = useRef(null);
+  const conflictKeepRef = useRef(null);
+  const conflictPreviousFocusRef = useRef(null);
+  const cartActionFocusRef = useRef(null);
+  const replacingCartRef = useRef(false);
   const prevCartCount = useRef(0);
+  latestOrderRef.current = order;
 
-  const [statRef, [restCount, dishCount]] = useCountUpAll([120, 3000], 800);
-
-  function showToast(msg) {
-    setToast(msg);
+  function showToast(msg, type = 'error') {
+    setToast({ message: msg, type, id: Date.now() });
   }
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(''), 4000);
+    const t = setTimeout(() => setToast(null), 5000);
     return () => clearTimeout(t);
   }, [toast]);
+  replacingCartRef.current = replacingCart;
+  useEffect(() => {
+    if (!cartConflict) return;
+    conflictPreviousFocusRef.current = cartActionFocusRef.current?.isConnected ? cartActionFocusRef.current : document.activeElement;
+    const frame = requestAnimationFrame(() => conflictKeepRef.current?.focus());
+    const onKeyDown = event => {
+      if (event.key === 'Escape') {
+        if (!replacingCartRef.current) { event.preventDefault(); setCartConflict(null); }
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const elements = [...(conflictDialogRef.current?.querySelectorAll('button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])') ?? [])];
+      if (!elements.length) return;
+      const first = elements[0];
+      const last = elements.at(-1);
+      if (event.shiftKey && (document.activeElement === first || !conflictDialogRef.current?.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || !conflictDialogRef.current?.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', onKeyDown);
+      conflictPreviousFocusRef.current?.focus?.();
+    };
+  }, [cartConflict]);
+  useEffect(() => {
+    if (!preview?.expires_at) { setQuoteSeconds(0); return; }
+    const tick = () => setQuoteSeconds(Math.max(0, Math.ceil((new Date(preview.expires_at).getTime() - Date.now()) / 1000)));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [preview?.expires_at]);
+  function scrollChatToLatest(behavior = 'instant') {
+    const node = chatScrollRef.current;
+    if (!node) return;
+    chatUserScrollRef.current = false;
+    node.scrollTo({ top: node.scrollHeight, behavior });
+    chatAtBottomRef.current = true;
+    setNewReply(false);
+  }
+  useEffect(() => {
+    if (!chatOpen) return;
+    requestAnimationFrame(() => scrollChatToLatest('instant'));
+  }, [chatOpen]);
+  useEffect(() => {
+    if (!chatOpen) return;
+    const frame = requestAnimationFrame(() => {
+      // Streaming can grow the pane faster than a smooth scroll reaches its
+      // previous target. Snap each incoming chunk to the current bottom, and
+      // reserve smooth scrolling for an explicit jump from the reader.
+      if (chatAtBottomRef.current) scrollChatToLatest('instant');
+      else setNewReply(true);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [messages, busy, chatOpen]);
 
   // Scroll glass header + subtle hero parallax
   useEffect(() => {
@@ -538,11 +625,12 @@ function App() {
 
   // G3: Live order tracking pushed into Genie chat over SSE (/api/orders/:id/events)
   useEffect(() => {
-    if (!token || !order?.order_id || ['DELIVERED', 'CANCELLED'].includes(order.status)) return;
+    if ((!token && authMode !== 'cookie') || !order?.order_id || ['DELIVERED', 'CANCELLED'].includes(order.status)) return;
     const orderId = order.order_id;
     const controller = new AbortController();
     let cancelled = false;
     let lastSeq = 0;
+    const statusRank = { PLACED: 1, ACCEPTED: 2, PREPARING: 3, OUT_FOR_DELIVERY: 4, DELIVERED: 5, CANCELLED: 6 };
 
     const pushStatus = (status, seq) => {
       const key = `${orderId}:${seq}`;
@@ -557,15 +645,16 @@ function App() {
         CANCELLED: 'cancelled',
       };
       const text = `Order update (${orderId.slice(0, 8)}): ${labels[status] || status}.`;
-      setMessages(m => [...m, { role: 'assistant', text, orderEvent: { order_id: orderId, status, sequence: seq } }]);
+      setMessages(m => [...m, { role: 'assistant', text, orderId, sequence: seq }]);
     };
 
     async function streamEvents() {
       while (!cancelled) {
         try {
           const res = await fetch(`${API}/api/orders/${orderId}/events`, {
+            credentials: 'include',
             headers: {
-              Authorization: `Bearer ${token}`,
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
               ...(lastSeq > 0 ? { 'Last-Event-ID': String(lastSeq) } : {}),
             },
             signal: controller.signal,
@@ -574,9 +663,15 @@ function App() {
           let terminal = false;
           await readChatStream(res, (event, payload) => {
             if (event === 'order_status' && payload?.status) {
-              if (Number.isInteger(payload.sequence) && payload.sequence > lastSeq) lastSeq = payload.sequence;
+              if (!Number.isInteger(payload.sequence) || payload.sequence <= lastSeq) return;
+              lastSeq = payload.sequence;
+              const current = latestOrderRef.current;
+              if (current?.order_id === orderId &&
+                (['DELIVERED', 'CANCELLED'].includes(current.status) ||
+                  (payload.status !== 'CANCELLED' && (statusRank[payload.status] ?? 0) < (statusRank[current.status] ?? 0)))) return;
+              latestOrderRef.current = { ...current, order_id: orderId, status: payload.status, sequence: payload.sequence };
               setOrder(prev => prev && prev.order_id === orderId ? { ...prev, status: payload.status } : prev);
-              pushStatus(payload.status, payload.sequence ?? payload.status);
+              pushStatus(payload.status, payload.sequence);
               if (['DELIVERED', 'CANCELLED'].includes(payload.status)) terminal = true;
             }
           });
@@ -593,7 +688,7 @@ function App() {
       cancelled = true;
       controller.abort();
     };
-  }, [token, order?.order_id]);
+  }, [token, authMode, order?.order_id]);
 
   const hasSession = Boolean(token || authMode === 'cookie');
 
@@ -611,7 +706,11 @@ function App() {
       },
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || `${path} failed (${res.status})`);
+    if (!res.ok) {
+      const error = new Error(data.message || `${path} failed (${res.status})`);
+      error.code = data.code;
+      throw error;
+    }
     return data;
   }
 
@@ -625,28 +724,29 @@ function App() {
     } catch { /* ignore */ }
   }
 
-  async function loadRestaurants(tok = token, query = selectedCuisine || searchQuery) {
+  async function loadRestaurants(tok = token) {
     if (!tok && authMode !== 'cookie') return;
+    const requestId = ++restaurantRequestRef.current;
     setLoadingList(true);
     try {
       const qs = new URLSearchParams();
-      if (query) qs.set('query', query);
+      if (searchQuery.trim()) qs.set('query', searchQuery.trim());
+      if (['South Indian', 'North Indian', 'Chinese'].includes(selectedCuisine)) qs.set('cuisine', selectedCuisine);
+      else if (!searchQuery.trim() && selectedCuisine && selectedCuisine !== 'Spicy') qs.set('query', selectedCuisine);
       if (filters.vegOnly) qs.set('veg', 'veg');
-      if (filters.spicy) qs.set('min_spice_level', '3');
+      if (filters.spicy || selectedCuisine === 'Spicy') qs.set('min_spice_level', '3');
       if (filters.budget) qs.set('max_price', '300');
       const headers = tok ? { Authorization: `Bearer ${tok}` } : {};
       const res = await fetch(`${API}/api/restaurants?${qs.toString()}`, { credentials: 'include', headers });
       const data = await res.json().catch(() => ({}));
-      if (res.ok) setRestaurants(Array.isArray(data.restaurants) ? data.restaurants : []);
-    } catch { /* graceful */ } finally { setLoadingList(false); }
+      if (res.ok && requestId === restaurantRequestRef.current) setRestaurants(Array.isArray(data.restaurants) ? data.restaurants : []);
+    } catch { /* graceful */ } finally { if (requestId === restaurantRequestRef.current) setLoadingList(false); }
   }
 
   useEffect(() => {
-    if (hasSession) {
-      loadRestaurants(token, selectedCuisine || searchQuery);
-      loadPastOrders(token);
-    }
-  }, [token, authMode, selectedCuisine, filters.vegOnly, filters.spicy, filters.budget]);
+    if (hasSession) loadRestaurants(token);
+  }, [token, authMode, selectedCuisine, searchQuery, filters.vegOnly, filters.spicy, filters.budget]);
+  useEffect(() => { if (hasSession) loadPastOrders(token); }, [token, authMode]);
 
   const displayedRestaurants = useMemo(() => {
     const list = [...restaurants];
@@ -730,14 +830,14 @@ function App() {
         headers: csrfToken ? { 'X-CSRF-Token': csrfToken } : {},
       }).catch(() => {});
     }
-    setToken(''); setAuthMode('none'); setCsrfToken(''); setProfile(null); setCart(null); setPastOrders([]); setOrder(null); setPreview(null); setShowWizard(true);
+    setToken(''); setAuthMode('none'); setCsrfToken(''); setProfile(null); setCart(null); setPastOrders([]); setOrder(null); setPreview(null); setActiveGroup(null); setShowWizard(true);
   }
 
   async function handleSaveProfile(patch) {
     const updated = await api('/api/profile', { method: 'PATCH', body: JSON.stringify(patch) });
     setProfile(updated);
     setPreview(null);
-    await loadRestaurants(token, selectedCuisine || searchQuery);
+    await loadRestaurants(token);
   }
 
   async function refreshCart() {
@@ -747,17 +847,99 @@ function App() {
     setPreview(null);
   }
 
-  async function editCartQty(dishId, quantity) {
+  async function setCartDish(dishId, quantity, version) {
+    return api('/api/cart', {
+      method: 'POST',
+      body: JSON.stringify({ dish_id: dishId, operation: quantity <= 0 ? 'remove' : 'set', quantity: Math.max(0, quantity), expected_cart_version: version }),
+    });
+  }
+
+  async function editCartQty(dishId, quantity, targetRestaurant = '') {
     if (!hasSession) { wizardRef.current?.scrollIntoView({ behavior: 'smooth' }); showToast('Personalize your city & diet first.'); return; }
+    if (document.activeElement instanceof HTMLElement) cartActionFocusRef.current = document.activeElement;
     setAdding(dishId);
     try {
-      const next = await api('/api/cart', {
-        method: 'POST',
-        body: JSON.stringify({ dish_id: dishId, operation: quantity <= 0 ? 'remove' : 'set', quantity: Math.max(0, quantity), expected_cart_version: cart?.cart_version }),
-      });
+      const next = await setCartDish(dishId, quantity, cart?.cart_version);
       setCart(next); setPreview(null);
-    } catch (e) { showToast(`${e.message} Your cart was kept.`); }
+    } catch (e) {
+      if (e.code === 'MULTI_RESTAURANT') {
+        try {
+          const latest = await api('/api/cart');
+          setCart(latest);
+          const target = restaurants.find(r => r.dishes?.some(d => d.dish_id === dishId));
+          const dish = target?.dishes?.find(d => d.dish_id === dishId);
+          setCartConflict({ dishId, quantity, targetRestaurant: targetRestaurant || target?.name || 'another kitchen', targetDishName: dish?.name || 'Your chosen dish', original: latest });
+        } catch (cause) { showToast(cause.message); }
+      } else if (e.code === 'CART_CHANGED') {
+        await refreshCart().catch(() => {});
+        showToast('Your cart changed elsewhere. Review it and try again.', 'info');
+      } else showToast(e.message);
+    }
     finally { setAdding(''); }
+  }
+
+  async function replaceCartRestaurant() {
+    if (!cartConflict || replacingCart) return;
+    setReplacingCart(true);
+    const { dishId, quantity, original } = cartConflict;
+    let working = null;
+    const sameLines = (left, right) => {
+      const entries = lines => new Map((lines ?? []).map(line => [line.dish_id, Number(line.quantity)]));
+      const a = entries(left);
+      const b = entries(right);
+      return a.size === b.size && [...a].every(([id, count]) => b.get(id) === count);
+    };
+    try {
+      working = await api('/api/cart');
+      if (working.cart_version !== original.cart_version) throw new Error('Your cart changed elsewhere. Review it before replacing.');
+      for (const line of original.lines ?? []) working = await setCartDish(line.dish_id, 0, working.cart_version);
+      working = await setCartDish(dishId, quantity, working.cart_version);
+      setCart(working); setPreview(null); setCartConflict(null);
+      showToast('Started a new cart with your chosen dish.', 'success');
+    } catch (cause) {
+      let recovery = 'Please review your cart before trying again.';
+      try {
+        let latest = await api('/api/cart');
+        const targetOnly = latest.lines?.length === 1 && latest.lines[0].dish_id === dishId && Number(latest.lines[0].quantity) === Number(quantity);
+        if (targetOnly) {
+          setCart(latest); setPreview(null); setCartConflict(null);
+          showToast('Your new cart is ready. The connection ended before we received confirmation.', 'success');
+          return;
+        }
+        if (sameLines(latest.lines, original.lines)) recovery = 'Your previous cart is still intact.';
+        else {
+          const originalById = new Map((original.lines ?? []).map(line => [line.dish_id, Number(line.quantity)]));
+          const partialRemoval = (latest.lines ?? []).every(line => originalById.get(line.dish_id) === Number(line.quantity))
+            && latest.cart_version >= original.cart_version
+            && latest.cart_version <= original.cart_version + (original.lines?.length ?? 0);
+          if (partialRemoval) {
+            for (const line of original.lines ?? []) {
+              if (!(latest.lines ?? []).some(current => current.dish_id === line.dish_id)) {
+                latest = await setCartDish(line.dish_id, line.quantity, latest.cart_version);
+              }
+            }
+            recovery = sameLines(latest.lines, original.lines)
+              ? 'Your previous cart was restored.'
+              : 'We could not fully restore your previous cart. Please review it.';
+          } else recovery = 'Your cart changed in another session. Please review it before editing.';
+        }
+        setCart(latest);
+      } catch {
+        await refreshCart().catch(() => {});
+        recovery = 'We could not verify or fully restore your previous cart. Please review it.';
+      }
+      setCartConflict(null);
+      showToast(`${cause.message} ${recovery}`);
+    } finally { setReplacingCart(false); }
+  }
+
+  async function suggestToGroup(dishId) {
+    if (!activeGroup?.group_id || activeGroup.status !== 'open') return;
+    try {
+      await api(`/api/groups/${activeGroup.group_id}/proposals`, { method: 'POST', body: JSON.stringify({ dish_id: dishId, quantity: 1 }) });
+      setGroupRefreshKey(key => key + 1);
+      showToast('Suggestion sent to your group.', 'success');
+    } catch (cause) { showToast(cause.message); }
   }
 
   async function sendChat(value = text) {
@@ -793,7 +975,7 @@ function App() {
           data = payload;
           setMessages(m => m.map(item => item.id === messageId ? {
             ...item,
-            text: payload.reply ?? 'Checked.',
+             text: formatGenieReply(payload.reply),
             statusNote: '',
             results: payload.results,
             toolSequence: payload.tool_sequence,
@@ -806,7 +988,12 @@ function App() {
       });
       if (data?.cart) { setCart(data.cart); setPreview(null); }
       if (data?.preview?.confirmation_id) setPreview(data.preview);
-      if (data?.order) { setOrder(data.order); setShowConfirm(true); await refreshCart(); }
+      if (data?.order) {
+        setOrder(data.order);
+        setChatTrackedOrderId(data.order.order_id);
+        if (data.tool_sequence?.includes('place_order')) setShowConfirm(true);
+        await refreshCart();
+      }
       else if (data && !data.cart) await refreshCart();
     } catch (e) {
       if (messageId) setMessages(m => m.filter(item => item.id !== messageId));
@@ -818,24 +1005,49 @@ function App() {
   const filteredCities = CITIES.filter(c => c.toLowerCase().includes(form.city.toLowerCase()));
   const sliderPct = ((form.budget - 100) / 900) * 100;
 
+  async function placePreviewOrder() {
+    if (!preview?.confirmation_id || (preview.expires_at && quoteSeconds <= 0) || placingOrder) return;
+    setPlacingOrder(true);
+    try {
+      const result = await api('/api/orders', { method: 'POST', body: JSON.stringify({ confirmation_id: preview.confirmation_id }) });
+      if (result.code === 'SECOND_CONFIRMATION_REQUIRED') { setPreview(previous => ({ ...previous, ...result, expires_at: null })); setSlidePosition(0); return; }
+      setOrder(result); setChatTrackedOrderId(result.order_id); setPreview(null); setCartOpen(false); setShowConfirm(true);
+      await refreshCart();
+    } catch (cause) {
+      showToast(cause.message);
+      if (['PREVIEW_EXPIRED', 'CART_CHANGED', 'CONFIRMATION_USED'].includes(cause.code)) setPreview(null);
+    } finally { setPlacingOrder(false); setSlidePosition(0); }
+  }
+
   return (
     <div>
-      {toast && <div className="tg-toast" role="alert">{toast}</div>}
+      {toast && <div className={`tg-toast ${toast.type}`} role={toast.type === 'error' ? 'alert' : 'status'}>
+        <span className="toast-icon" aria-hidden="true">{toast.type === 'success' ? '✓' : toast.type === 'info' ? 'i' : '!'}</span>
+        <span className="toast-copy">{toast.message}</span>
+        <button type="button" className="toast-dismiss" aria-label="Dismiss notification" onClick={() => setToast(null)}>×</button>
+      </div>}
 
       <header className={`tg-header ${scrolled ? 'scrolled' : ''}`}>
         <div className="tg-header-inner">
-          <a href="#top" className="tg-logo">
+          <a href="#top" className="tg-logo" aria-label="Twiggy Genie home">
             <span className="tg-logo-mark" aria-hidden="true">T</span>
             <span>twiggy</span>{' '}
             <span className="accent-word">genie</span>
           </a>
 
-          <button type="button" className={`tg-loc-pill ${!profile ? 'shimmer' : ''}`} onClick={() => { setShowWizard(true); setStep(1); wizardRef.current?.scrollIntoView({ behavior: 'smooth' }); }} aria-label="Edit delivery location">
+          <button type="button" className="tg-loc-pill" onClick={() => setLocationOpen(open => !open)} aria-label="Edit delivery location" aria-expanded={locationOpen}>
             <span className="tg-loc-pin" aria-hidden="true">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg>
             </span>
-            <span>{profile ? profile.city : 'Detecting your city…'}</span>
+            <span>{profile ? profile.city : 'Choose your city'}</span>
           </button>
+          {locationOpen && <div className="location-picker" role="group" aria-label="Choose your city">
+            {CITIES.map(city => <button type="button" key={city} onClick={async () => {
+              if (profile) { try { await handleSaveProfile({ city }); showToast(`Delivery city set to ${city}.`, 'success'); } catch (cause) { showToast(cause.message); return; } }
+              else { setForm(current => ({ ...current, city })); setShowWizard(true); setStep(1); wizardRef.current?.scrollIntoView({ behavior: 'smooth' }); }
+              setLocationOpen(false);
+            }}>{city}</button>)}
+          </div>}
 
           <div className="tg-header-actions">
             <a href="#docs" className="btn-nav-link">API &amp; MCP</a>
@@ -860,11 +1072,11 @@ function App() {
             </h1>
             <p className="tg-hero-sub">Order in English, Hinglish, or live voice. Every dish is checked against your diet, allergies, spice preference, and budget before checkout.</p>
 
-            <form className="tg-search-bar" onSubmit={e => { e.preventDefault(); if (token) { loadRestaurants(token, searchQuery); document.getElementById('listings')?.scrollIntoView({ behavior: 'smooth' }); } else { wizardRef.current?.scrollIntoView({ behavior: 'smooth' }); } }}>
+            <form className="tg-search-bar" onSubmit={e => { e.preventDefault(); if (hasSession) { loadRestaurants(token); document.getElementById('listings')?.scrollIntoView({ behavior: 'smooth' }); } else { wizardRef.current?.scrollIntoView({ behavior: 'smooth' }); } }}>
               <span className="tg-search-icon" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
               </span>
-              <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Try 'spicy paneer under ₹250'…" aria-label="Search dishes or restaurants" />
+              <input value={searchQuery} onChange={e => { setSearchQuery(e.target.value); if (e.target.value.trim() && ['Biryani', 'Dosa', 'Desserts'].includes(selectedCuisine)) setSelectedCuisine(''); }} placeholder="Try 'spicy paneer under ₹250'…" aria-label="Search dishes or restaurants" />
               <button type="button" className="tg-mic-pill" aria-label="Start voice search" onClick={toggleVoice}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" x2="12" y1="19" y2="22" /></svg>
               </button>
@@ -872,16 +1084,14 @@ function App() {
 
             <div className="tg-cuisines" role="list" aria-label="Popular cuisines">
               {CUISINES.map(c => (
-                <button key={c} type="button" className={`cuisine-chip ${selectedCuisine === c ? 'active' : ''}`} onClick={() => setSelectedCuisine(prev => prev === c ? '' : c)}>
+                <button key={c} type="button" className={`cuisine-chip ${selectedCuisine === c ? 'active' : ''}`} onClick={() => { if (['Biryani', 'Dosa', 'Desserts'].includes(c)) setSearchQuery(''); setSelectedCuisine(prev => prev === c ? '' : c); }}>
                   {c}
                 </button>
               ))}
             </div>
 
-            <div className="tg-stats" ref={statRef}>
-              <span><strong>{restCount}</strong> Restaurants</span>
-              <span className="tg-stats-sep">·</span>
-              <span><strong>{dishCount.toLocaleString()}</strong> Verified Dishes</span>
+            <div className="tg-stats">
+              <span><strong>Verified kitchens</strong> across {CITIES.length} cities</span>
               <span className="tg-stats-sep">·</span>
               <span><strong className="accent-word">Live MCP</strong></span>
             </div>
@@ -1100,13 +1310,11 @@ function App() {
                     seen.add(key);
                     return true;
                   }).slice(0, 2);
-                  const etaMin = lead?.eta_minutes ?? 25;
-                  const approxKm = Math.max(0.8, ((Math.max(4, etaMin - (lead?.prep_minutes ?? 14))) * 25) / 60).toFixed(1);
+                  const etaMin = lead?.eta_minutes;
                   return (
                     <article className="rest-card reveal" key={r.id}>
                       <div className="rest-media">
                         <img className="rest-photo" src={restaurantImageMap.get(r.id) || getFoodImage(lead?.name, r.cuisine)} alt={`${r.name} — ${r.cuisine}`} loading="lazy" />
-                        {idx % 3 === 0 && <span className="offer-tag">Flat ₹100 OFF</span>}
                         <span className="veg-corner"><span className={`veg-sq ${lead?.veg_type === 'nonveg' ? 'nonveg' : lead?.veg_type === 'egg' ? 'egg' : ''}`}><i /></span></span>
                       </div>
                       <div className="rest-body">
@@ -1116,11 +1324,9 @@ function App() {
                         </div>
                         <div className="rest-sub">{r.cuisine} · {r.city}</div>
                         <div className="rest-meta">
-                          <span>⏱ {etaMin} min</span>
-                          <span>·</span>
-                          <span>₹{(lead?.price_inr ?? 200) * 2} for two</span>
-                          <span>·</span>
-                          <span>{approxKm} km</span>
+                          {etaMin != null && <span>⏱ {etaMin} min</span>}
+                          {etaMin != null && lead?.price_inr != null && <span>·</span>}
+                          {lead?.price_inr != null && <span>from ₹{lead.price_inr}</span>}
                         </div>
                       </div>
                       {uniqueDishes.length > 0 && (
@@ -1143,8 +1349,9 @@ function App() {
                                     <button type="button" aria-label="Increase quantity" onClick={() => editCartQty(d.dish_id, q + 1)}>+</button>
                                   </div>
                                 ) : (
-                                  <button type="button" className="btn-add" disabled={adding === d.dish_id} onClick={() => editCartQty(d.dish_id, 1)}>ADD</button>
+                                  <button type="button" className="btn-add" disabled={adding === d.dish_id} onClick={() => editCartQty(d.dish_id, 1, r.name)}>ADD</button>
                                 )}
+                                {activeGroup?.status === 'open' && <button type="button" className="suggest-to-group" onClick={() => suggestToGroup(d.dish_id)}>Suggest to group</button>}
                               </div>
                             );
                           })}
@@ -1161,7 +1368,7 @@ function App() {
                 </div>
                 <h3>{profile ? 'No kitchens match these filters' : 'Personalize to browse verified kitchens'}</h3>
                 <p>{profile ? 'Try clearing a filter or ask Genie for a smart alternative.' : 'Set your city, diet, and allergies in the 3-step card above.'}</p>
-                <button type="button" className="btn-primary mt-12" onClick={() => profile ? setFilters({ vegOnly: false, spicy: false, budget: false, openNow: true }) : startSession()}>
+                <button type="button" className="btn-primary mt-12" onClick={() => profile ? (setFilters({ vegOnly: false, spicy: false, budget: false, openNow: true }), setSelectedCuisine(''), setSearchQuery(''), setSortBy('popularity')) : startSession()}>
                   {profile ? 'Reset filters' : 'Quick start demo profile'}
                 </button>
               </div>
@@ -1172,6 +1379,9 @@ function App() {
                 api={api}
                 onCartChanged={refreshCart}
                 pendingInvite={pendingGroupInvite}
+                availableDishes={restaurants.flatMap(r => (r.dishes ?? []).map(d => ({ ...d, restaurant_name: r.name, cuisine: r.cuisine })))}
+                onGroupChange={setActiveGroup}
+                refreshKey={groupRefreshKey}
                 onInviteConsumed={() => {
                   setPendingGroupInvite('');
                   try {
@@ -1217,13 +1427,17 @@ function App() {
               <div><h3>Genie</h3><small>English · Hinglish · Voice</small></div>
               <button type="button" className="icon-close" aria-label="Close Genie chat" onClick={() => setChatOpen(false)}>×</button>
             </div>
-            <div className="chat-scroll" aria-live="polite">
+            <div ref={chatScrollRef} className="chat-scroll" aria-live="polite" onPointerDown={e => { if (e.target === e.currentTarget || e.clientX >= e.currentTarget.getBoundingClientRect().right - 24) chatUserScrollRef.current = true; }} onWheel={e => { chatUserScrollRef.current = true; if (e.deltaY < 0) chatAtBottomRef.current = false; }} onTouchMove={() => { chatUserScrollRef.current = true; chatAtBottomRef.current = false; }} onKeyDown={e => { if (['ArrowUp', 'PageUp', 'Home'].includes(e.key)) { chatUserScrollRef.current = true; chatAtBottomRef.current = false; } }} onScroll={e => {
+              const node = e.currentTarget;
+              const nearBottom = node.scrollHeight - node.clientHeight - node.scrollTop < 72;
+              if (chatUserScrollRef.current) chatAtBottomRef.current = nearBottom;
+              if (nearBottom) { chatUserScrollRef.current = false; setNewReply(false); }
+            }}>
               {messages.filter(m => m.role === 'user' || m.text || m.results).map((m, i) => (
                 <div key={i} className={`chat-msg ${m.role}`}>
                   {m.role === 'assistant' && <span className="chat-mini-avatar" aria-hidden="true">G</span>}
                   <div className="chat-bubble">
                     <div>{m.text || m.statusNote}</div>
-                    {m.orderEvent && <OrderTrackerCard order={m.orderEvent} compact />}
                     {(m.toolTrace?.length > 0 || m.toolSequence?.length > 0) && (
                       <details className="trace-mini">
                         <summary>Verified via {m.toolCalls ?? m.toolTrace?.length ?? m.toolSequence.length} MCP calls</summary>
@@ -1254,14 +1468,15 @@ function App() {
                       </div>
                     )}
                     {m.results?.restaurants?.length > 0 && (() => {
-                      const allInline = m.results.restaurants.flatMap(r => (r.dishes || []).map(d => ({ ...d, cuisine: r.cuisine })));
+                      const allInline = m.results.restaurants.flatMap(r => (r.dishes || []).map(d => ({ ...d, cuisine: r.cuisine, restaurant_name: r.name })));
                       return (
                         <div className="inline-dish-list">
                           {allInline.slice(0, 3).map(d => (
                             <div className="inline-dish" key={d.dish_id}>
                               <div className="inline-dish-art"><img src={getFoodImage(d.name, d.cuisine)} alt={d.name} /></div>
                               <div className="inline-dish-copy"><b>{d.name}</b><small>₹{d.price_inr} · {d.eta_minutes}m</small></div>
-                              <button type="button" className="btn-add" onClick={() => editCartQty(d.dish_id, (cartQtyMap.get(d.dish_id) || 0) + 1)}>ADD</button>
+                              <button type="button" className="btn-add" onClick={() => editCartQty(d.dish_id, (cartQtyMap.get(d.dish_id) || 0) + 1, d.restaurant_name)}>ADD</button>
+                              {activeGroup?.status === 'open' && <button type="button" className="suggest-to-group" onClick={() => suggestToGroup(d.dish_id)}>Suggest to group</button>}
                             </div>
                           ))}
                           {allInline.length > 3 && <p className="inline-count-note">Showing top 3 of {allInline.length} verified matches</p>}
@@ -1271,8 +1486,10 @@ function App() {
                   </div>
                 </div>
               ))}
+              {order?.order_id && (chatTrackedOrderId === order.order_id || messages.some(m => m.orderId === order.order_id)) && <div className="chat-live-tracker"><OrderTrackerCard order={order} compact /><button type="button" className="btn-ghost" onClick={() => setShowConfirm(true)}>Open full tracking</button></div>}
               {busy && <div className="chat-msg assistant"><span className="chat-mini-avatar" aria-hidden="true">G</span><div className="chat-bubble"><span className="typing-dots"><i /><i /><i /></span></div></div>}
             </div>
+            {newReply && <button type="button" className="chat-new-reply" onClick={() => scrollChatToLatest('smooth')}>New reply ↓</button>}
 
             {voiceStatus === 'listening' && (
               <div className="voice-wave-box" aria-live="polite">
@@ -1334,21 +1551,22 @@ function App() {
                 </div>
                 <div className="cart-foot">
                   {preview && (
-                    <div className={`preview-card ${preview.code === 'SECOND_CONFIRMATION_REQUIRED' ? 'high-value' : ''}`}>
+                    <div className={`preview-card review-order ${preview.code === 'SECOND_CONFIRMATION_REQUIRED' ? 'high-value' : ''}`}>
                       <b>{preview.code === 'SECOND_CONFIRMATION_REQUIRED' ? 'High-value order: confirm again' : 'Review before you approve'}</b>
-                      <small>{preview.expires_at ? `Expires ${new Date(preview.expires_at).toLocaleTimeString()}` : 'Second approval required above ₹2,000'}</small>
-                      <button type="button" className="cta-full" onClick={async () => {
-                        try {
-                          const r = await api('/api/orders', { method: 'POST', body: JSON.stringify({ confirmation_id: preview.confirmation_id }) });
-                          if (r.code === 'SECOND_CONFIRMATION_REQUIRED') { setPreview(r); return; }
-                          setOrder(r); setPreview(null); setCartOpen(false); setShowConfirm(true); await refreshCart();
-                        } catch (e) { showToast(e.message); }
-                      }}>Place order · ₹{preview.total_inr}</button>
+                      <div className="review-lines">{(preview.lines?.length ? preview.lines : cart.lines).map(line => <div key={line.dish_id}><span>{line.quantity} × {line.name}</span><strong>₹{line.price_inr * line.quantity}</strong></div>)}</div>
+                      <div className="review-total"><span>Exact total</span><strong>₹{preview.total_inr}</strong></div>
+                      <div className={`review-countdown ${preview.expires_at ? 'with-expiry' : ''}`} role={preview.expires_at ? 'timer' : 'note'} aria-label={preview.expires_at ? 'Time remaining to approve' : undefined} style={{ '--quote-progress': `${Math.min(100, quoteSeconds / 300 * 100)}%` }}>{!preview.expires_at ? 'Confirm promptly (up to 5 minutes)' : quoteSeconds > 0 ? `${Math.floor(quoteSeconds / 60)}:${String(quoteSeconds % 60).padStart(2, '0')} left to approve` : 'Quote expired — review again'}</div>
+                      {(!preview.expires_at || quoteSeconds > 0) ? <>
+                        <label className="review-slide">Slide to confirm
+                          <input type="range" min="0" max="100" value={slidePosition} style={{ '--slide-progress': `${slidePosition}%` }} aria-label="Slide to confirm order" disabled={placingOrder} onChange={e => { const value = Number(e.target.value); setSlidePosition(value); if (value >= 99) placePreviewOrder(); }} />
+                        </label>
+                        <button type="button" className="cta-full review-confirm" disabled={placingOrder} onClick={placePreviewOrder}>Place order · ₹{preview.total_inr}</button>
+                      </> : <button type="button" className="cta-full" onClick={async () => { try { setPreview(await api('/api/orders/preview', { method: 'POST', body: JSON.stringify({}) })); } catch (cause) { showToast(cause.message); } }}>Refresh review</button>}
                     </div>
                   )}
                   {!preview && (
                     <button type="button" className="cta-full" onClick={async () => { try { setPreview(await api('/api/orders/preview', { method: 'POST', body: JSON.stringify({}) })); } catch (e) { showToast(e.message); } }}>
-                      Place simulated order · ₹{cart.total_inr}
+                      Review your order · ₹{cart.total_inr}
                     </button>
                   )}
                   <small className="txt-center-xs">Simulated order — no payment or delivery.</small>
@@ -1366,6 +1584,25 @@ function App() {
           </aside>
         </>
       )}
+
+      {cartConflict && <>
+        <button type="button" className="conflict-backdrop sheet-backdrop" aria-label="Keep current cart" onClick={() => setCartConflict(null)} />
+        <div ref={conflictDialogRef} className="conflict-sheet modal-dialog modal-sm" role="dialog" aria-modal="true" aria-label="Choose a restaurant for your cart">
+          <div className="tg-sheet-head"><h3>One kitchen at a time</h3><button type="button" className="icon-close" aria-label="Keep current cart" onClick={() => setCartConflict(null)}>×</button></div>
+          <div className="modal-body">
+            <p>Your cart has dishes from <strong>{cartConflict.original.lines?.[0]?.restaurant_name || 'another kitchen'}</strong>. Start a new cart with <strong>{cartConflict.targetRestaurant}</strong>?</p>
+            <div className="conflict-dishes">
+              {(cartConflict.original.lines ?? []).map(line => <div key={line.dish_id}><img src={getFoodImage(line.name, line.restaurant_name)} alt="" /><span>{line.quantity} × {line.name}</span></div>)}
+              <div className="conflict-target"><img src={getFoodImage(cartConflict.targetDishName, cartConflict.targetRestaurant)} alt="" /><span>New: {cartConflict.targetDishName}</span></div>
+            </div>
+            <p className="muted-note">If the new dish cannot be added, we will check your cart and restore your items when it is safe to do so.</p>
+            <div className="conflict-actions action-row">
+              <button ref={conflictKeepRef} type="button" className="btn-ghost" disabled={replacingCart} onClick={() => setCartConflict(null)}>Keep my cart</button>
+              <button type="button" className="btn-primary" disabled={replacingCart} onClick={replaceCartRestaurant}>{replacingCart ? 'Replacing…' : 'Replace cart'}</button>
+            </div>
+          </div>
+        </div>
+      </>}
 
       {/* Animated Live Order Tracking Overlay */}
       {showConfirm && order && (
@@ -1396,6 +1633,7 @@ function App() {
       )}
 
       <AuthProfileModal
+        key={`${authModalOpen ? 'open' : 'closed'}-${profile ? 'profile' : 'guest'}`}
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         profile={profile}
