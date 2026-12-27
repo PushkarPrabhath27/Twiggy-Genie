@@ -1,30 +1,41 @@
 # Twiggy Genie
 
 [![CI](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/workflows/ci.yml/badge.svg)](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/badge/Node-%3E%3D22%20%3C25-339933?logo=node.js&logoColor=white)](package.json)
-[![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP%20(8%20Tools)-F2541B)](https://twiggy-genie-c98s.onrender.com/mcp)
-[![License](https://img.shields.io/badge/Ordering-Simulated%20Only-6E6A63)](#simulated-ordering-notice)
+[![Node](https://img.shields.io/badge/Node-%3E%3D22%20%3C25-00C48C?logo=node.js&logoColor=1D0B33)](package.json)
+[![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP%20(8%20Tools)-6C2BFF)](https://twiggy-genie-c98s.onrender.com/mcp)
+[![Postgres](https://img.shields.io/badge/Database-Supabase%20Postgres%2017-FF7A00)](docs/ARCHITECTURE.md)
+[![Ordering](https://img.shields.io/badge/Ordering-Simulated%20Only-E8133F)](#simulated-ordering-notice)
 
-**Twiggy Genie** is a safety-first, simulated Indian food ordering assistant built for **India AI Open Round 2**. It pairs a **Midnight Masala** dark editorial web app with a **deterministic policy engine**, **PostgreSQL-backed commerce API**, **remote Streamable HTTP MCP server**, **SSE live order tracking**, and an optional bounded **Groq search planner**.
+**Twiggy Genie** is a safety-first, simulated Indian food ordering platform built for **India AI Open Round 2**. It pairs a vibrant **Midnight Masala meets Street-Food Pop** React app with a **deterministic policy engine**, **PostgreSQL-backed commerce API**, **remote Streamable HTTP MCP server (`/mcp`)**, **real-mic liquid voice orb**, **dish-aware animated SSE order tracking**, and an optional bounded **Groq search planner**.
 
 > ### Live Links
 > - **Web App:** <https://twiggy-genie-c98s.onrender.com>
 > - **Remote MCP Endpoint:** `https://twiggy-genie-c98s.onrender.com/mcp` *(Streamable HTTP, `Authorization: Bearer <TOKEN>`)*
 > - **Public Repository:** <https://github.com/PushkarPrabhath27/Twiggy-Genie>
-> - **GitHub Actions CI (latest #75):** [Workflow runs (`ci.yml`)](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/workflows/ci.yml) · [Historical `b60e5f1` CI #48](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/51303918332)
+> - **GitHub Actions CI (latest #77 green on `c229b64`):** [Workflow runs (`ci.yml`)](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/workflows/ci.yml) · [Live Eval `b60e5f1` CI #48](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/51303918332)
 
 > [!NOTE]
 > **Simulated ordering notice:** No real payment gateway, restaurant, or delivery partner is connected. Every order is persisted in PostgreSQL and stepped through `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` by the simulator worker.
 >
-> **Free-tier hosting note:** Render's free web service spins down when idle (~35–50s cold start). The live Supabase PostgreSQL 17 database (`us-east-2`) pauses after **7 days of zero traffic**; visit the app or ping `/health/ready` weekly. (The legacy Render free PostgreSQL note in earlier commits expired on 2027-01-21 without backup.)
+> **Free-tier hosting note:** Render's free web service spins down when idle (~35–50s cold start). The live Supabase PostgreSQL 17 database (`us-east-2`) pauses after **7 days of zero traffic**; visit the app or ping `/health/ready` weekly.
 
-![Inspected mobile onboarding](docs/screenshots/empty-mobile.png)
+## Live App Gallery (Current Production UI)
+
+| Desktop Hero (`1440×900`) | Mobile Hero & Bottom Nav (`390×844`) |
+| :---: | :---: |
+| ![Twiggy Genie Midnight Masala desktop hero](docs/screenshots/live-final/landing-desktop.png) | ![Twiggy Genie mobile hero with bottom navigation](docs/screenshots/live-final/landing-mobile.png) |
+
+| Verified Kitchens & Sticky Filter Bar | Skyline Footer & Sticky Mini-Cart Bar |
+| :---: | :---: |
+| ![Flush sticky filter bar and restaurant grid](docs/screenshots/live-final/grid-desktop.png) | ![Plum street-food skyline footer and mini-cart bar](docs/screenshots/live-final/footer-minicart-desktop.png) |
 
 ---
 
-## 1. System Architecture Overview
+## 1. System Architecture & Visual Diagrams
 
 PostgreSQL and the commerce service (`apps/server/src/commerce.mjs`) are the **sole source of truth** for eligibility, prices, carts, approvals, and order state. Neither the browser nor any LLM can bypass diet/allergen checks or place an order without a valid server-issued `confirmation_id`.
+
+### 1.1 High-Level Architecture & Trust Boundaries
 
 ```mermaid
 flowchart LR
@@ -34,9 +45,65 @@ flowchart LR
   Fastify -.->|Optional read-only search plan| Groq["Groq Planner<br/>(openai/gpt-oss-20b)"]
   MCP --> Commerce["Commerce & Policy Layer<br/>(commerce.mjs + policy.mjs)"]
   Fastify --> Commerce
-  Commerce --> DB[("Supabase PostgreSQL<br/>(120 kitchens · 3,000 dishes)")]
+  Commerce --> DB[("Supabase PostgreSQL 17<br/>(120 kitchens · 3,000 dishes)")]
   Worker["Order Simulator Worker<br/>(scripts/simulate-orders.mjs)"] -->|FOR UPDATE SKIP LOCKED| DB
   DB -->|SSE /api/orders/:id/events| Browser
+```
+
+### 1.2 Safe Ordering & `>₹2,000` Double-Approval Sequence
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor User as Diner / MCP Client
+  participant Genie as Genie Agent (/api/chat/stream)
+  participant MCP as Remote /mcp (8 Tools)
+  participant Policy as Policy + Commerce + PG
+
+  User->>Genie: "Order spicy veg under ₹300, no peanuts"
+  Genie->>MCP: search_restaurants(query, veg, max_price)
+  MCP->>Policy: Enforce diet, allergens, closed-kitchen & ETA
+  Policy-->>Genie: Eligible dishes + "Why this fits" evidence
+  User->>Genie: "Add it"
+  Genie->>MCP: add_to_cart(dish_id, qty, expected_cart_version)
+  MCP->>Policy: Atomic transactional write + invalidate old previews
+  Genie->>MCP: preview_order()
+  Policy-->>Genie: Mint 5-min SHA-256 confirmation_id (kept server-side)
+  Genie-->>User: Exact quote preview (waits for explicit "yes")
+  User->>Genie: "Yes, place order"
+  Genie->>MCP: place_order(confirmation_id)
+  alt Total > ₹2,000 (Stage 1)
+    Policy-->>User: SECOND_CONFIRMATION_REQUIRED (0 orders created)
+    User->>Genie: Second explicit "yes"
+    Genie->>MCP: place_order(stage2_confirmation_id)
+  end
+  Policy-->>User: Single persisted order (PLACED) + live SSE stream
+```
+
+### 1.3 Order Lifecycle State Machine (Row-Locked Against Races)
+
+```mermaid
+stateDiagram-v2
+  [*] --> PLACED: place_order() with valid confirmation_id
+  PLACED --> ACCEPTED: Simulator (FOR UPDATE SKIP LOCKED)
+  ACCEPTED --> PREPARING: Simulator (dish-aware cooking scene)
+  PREPARING --> OUT_FOR_DELIVERY: Simulator (city-landmark scooter)
+  OUT_FOR_DELIVERY --> DELIVERED: Simulator (confetti + local rating)
+  PLACED --> CANCELLED: cancel_order() (FOR UPDATE)
+  ACCEPTED --> CANCELLED: cancel_order() (FOR UPDATE)
+  DELIVERED --> [*]
+  CANCELLED --> [*]
+```
+
+### 1.4 Live 40-Case Evaluation Progression
+
+```mermaid
+xychart-beta
+  title "Strict Diagnostic Passes (Out of 40 Supplied Intents, 0 Violations)"
+  x-axis ["9c1a50c (Baseline)", "bb5b527 (Turn Fixes)", "b60e5f1 (Final Live)"]
+  y-axis "Strict Passes" 0 --> 40
+  bar [12, 23, 36]
+  line [12, 23, 36]
 ```
 
 **Key trust boundaries:**
