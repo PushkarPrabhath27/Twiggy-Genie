@@ -1,0 +1,398 @@
+/* IST Sky Card (TimeSuggestions) & Plum Skyline Banner (FooterSkyline).
+ * Midnight Masala tokens only; >= 15px readable text; WCAG AA contrast; prefers-reduced-motion safe. */
+
+/* ---------- IST Sky Card ---------- */
+.ist-section {
+  padding-top: 28px;
+}
+
+.ist-card.ist-sky {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 16px;
+  padding: 22px 24px;
+  border-radius: var(--r-card);
+  border: 2px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--ink);
+  transition: background 450ms var(--ease-enter), color 300ms var(--ease-enter);
+}
+
+.ist-sky--sunrise {
+  background: linear-gradient(135deg, #FFF4E2 0%, #FFE0A8 56%, #FFB969 100%);
+  color: var(--ink);
+  --ist-muted: #3A214A;
+  --ist-arc: rgba(29, 11, 51, 0.28);
+  --ist-horizon: rgba(29, 11, 51, 0.42);
+  --ist-ring-track: rgba(29, 11, 51, 0.16);
+  --ist-ring-fill: var(--chilli);
+  --ist-badge-bg: rgba(255, 255, 255, 0.85);
+  --ist-badge-fg: var(--ink);
+}
+
+.ist-sky--noon {
+  background: linear-gradient(135deg, #FFF9EE 0%, #FFF0C7 55%, #FFD76B 100%);
+  color: var(--ink);
+  --ist-muted: #3D284D;
+  --ist-arc: rgba(29, 11, 51, 0.26);
+  --ist-horizon: rgba(29, 11, 51, 0.38);
+  --ist-ring-track: rgba(29, 11, 51, 0.15);
+  --ist-ring-fill: var(--saffron);
+  --ist-badge-bg: rgba(255, 255, 255, 0.88);
+  --ist-badge-fg: var(--ink);
+}
+
+.ist-sky--dusk {
+  background: linear-gradient(135deg, #2A0E4A 0%, #6B1D5E 58%, #B52A4B 100%);
+  color: var(--paper);
+  --ist-muted: #FFEAD0;
+  --ist-arc: rgba(255, 244, 226, 0.38);
+  --ist-horizon: rgba(255, 244, 226, 0.5);
+  --ist-ring-track: rgba(255, 244, 226, 0.24);
+  --ist-ring-fill: var(--mango);
+  --ist-badge-bg: rgba(29, 11, 51, 0.68);
+  --ist-badge-fg: var(--cream);
+}
+
+.ist-sky--night {
+  background: linear-gradient(135deg, #140724 0%, #1D0B33 52%, #2A0E4A 100%);
+  color: var(--paper);
+  --ist-muted: #F3E5FF;
+  --ist-arc: rgba(255, 244, 226, 0.32);
+  --ist-horizon: rgba(255, 244, 226, 0.42);
+  --ist-ring-track: rgba(255, 244, 226, 0.22);
+  --ist-ring-fill: var(--mint);
+  --ist-badge-bg: rgba(108, 43, 255, 0.36);
+  --ist-badge-fg: var(--paper);
+}
+
+.ist-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.ist-copy {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.ist-sky .ist-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ist-muted);
+}
+
+.ist-sky .ist-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ist-ring-fill);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.24);
+  animation: tgSkyPulse 1.8s ease-in-out infinite;
+}
+
+.ist-sky h3 {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.4vw, 28px);
+  font-weight: 800;
+  line-height: 1.15;
+  margin: 6px 0 4px;
+  color: currentColor;
+}
+
+.ist-sky p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ist-muted);
+}
+
+/* ---------- Sun / Moon Arc ---------- */
+.ist-sky-stage {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.ist-sky-svg {
+  display: block;
+  overflow: visible;
+}
+
+.ist-arc-track {
+  stroke: var(--ist-arc);
+  stroke-width: 2;
+  stroke-dasharray: 5 6;
+}
+
+.ist-horizon {
+  stroke: var(--ist-horizon);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.ist-orb-group {
+  transition: transform 700ms var(--ease-enter);
+}
+
+.ist-orb-halo.is-sunrise { fill: rgba(255, 122, 0, 0.28); }
+.ist-orb-halo.is-noon { fill: rgba(255, 194, 26, 0.36); }
+.ist-orb-halo.is-dusk { fill: rgba(255, 46, 147, 0.34); }
+.ist-orb-halo.is-moon { fill: rgba(255, 244, 226, 0.22); }
+
+.ist-sun-body.is-sunrise { fill: var(--saffron); stroke: var(--ink); stroke-width: 2; }
+.ist-sun-body.is-noon { fill: var(--mango); stroke: var(--ink); stroke-width: 2; }
+.ist-sun-body.is-dusk { fill: #FF8C42; stroke: var(--cream); stroke-width: 1.8; }
+
+.ist-moon-body {
+  fill: var(--cream);
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 1;
+}
+
+.ist-star {
+  fill: var(--cream);
+  animation: tgStarTwinkle 2.8s ease-in-out infinite;
+}
+
+.ist-sky-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink);
+  background: var(--ist-badge-bg);
+  color: var(--ist-badge-fg);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/* ---------- Countdown Ring & CTA ---------- */
+.ist-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.ist-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ist-ring-svg {
+  flex: none;
+  display: block;
+  transform: rotate(-90deg);
+}
+
+.ist-ring-track {
+  fill: none;
+  stroke: var(--ist-ring-track);
+  stroke-width: 5;
+}
+
+.ist-ring-fill {
+  fill: none;
+  stroke: var(--ist-ring-fill);
+  stroke-width: 5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 450ms var(--ease-enter);
+}
+
+.ist-countdown-copy {
+  display: grid;
+  gap: 1px;
+}
+
+.ist-countdown-time {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 800;
+  color: currentColor;
+  line-height: 1.2;
+}
+
+.ist-countdown-left {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ist-muted);
+  line-height: 1.25;
+}
+
+.ist-ask-btn {
+  min-height: 44px;
+  padding: 8px 18px;
+  border-radius: var(--r-btn);
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  box-shadow: 3px 3px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 140ms var(--spring-ui), box-shadow 140ms var(--spring-ui), background 140ms ease;
+}
+
+.ist-ask-btn:hover {
+  background: var(--mango);
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.ist-ask-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+/* ---------- Dish Thumbnail Chips ---------- */
+.ist-sky .ist-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ist-sky .ist-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 5px 16px 5px 6px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: 3px 3px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 140ms var(--spring-ui), box-shadow 140ms var(--spring-ui), background 140ms ease;
+}
+
+.ist-sky .ist-chip:hover {
+  background: var(--cream);
+  border-color: var(--ink);
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.ist-sky .ist-chip:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.ist-chip-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--ink);
+  flex: none;
+}
+
+.ist-chip-label {
+  white-space: nowrap;
+}
+
+/* ---------- Footer Skyline & Looping Street-Food Cart ---------- */
+.footer-skyline {
+  width: 100%;
+  overflow: hidden;
+  background: var(--plum);
+  border-top: 2px solid var(--ink);
+  line-height: 0;
+}
+
+.footer-skyline-svg {
+  display: block;
+  width: 100%;
+  height: clamp(86px, 11vw, 132px);
+}
+
+.footer-cart-track {
+  transform: translateY(111px);
+}
+
+.footer-cart {
+  animation: tgCartRoll 22s linear infinite;
+  will-change: transform;
+}
+
+.footer-cart-steam {
+  animation: tgCartSteam 1.8s ease-out infinite;
+}
+
+.footer-cart-steam.is-delay {
+  animation-delay: 0.7s;
+}
+
+@keyframes tgSkyPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.85); }
+}
+
+@keyframes tgStarTwinkle {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+@keyframes tgCartRoll {
+  0% { transform: translateX(-90px); }
+  100% { transform: translateX(1260px); }
+}
+
+@keyframes tgCartSteam {
+  0% { transform: translateY(0) scale(0.8); opacity: 0.75; }
+  100% { transform: translateY(-10px) scale(1.4); opacity: 0; }
+}
+
+@media (max-width: 600px) {
+  .ist-card.ist-sky {
+    padding: 18px;
+  }
+
+  .ist-sky-stage {
+    width: 100%;
+  }
+
+  .ist-sky-svg {
+    width: 100%;
+    max-width: 240px;
+    height: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ist-sky .ist-live-dot,
+  .ist-star,
+  .footer-cart,
+  .footer-cart-steam {
+    animation: none !important;
+  }
+
+  .ist-orb-group,
+  .ist-ring-fill,
+  .ist-ask-btn,
+  .ist-sky .ist-chip,
+  .ist-card.ist-sky {
+    transition: none !important;
+  }
+
+  .footer-cart {
+    transform: translateX(560px) !important;
+  }
+}

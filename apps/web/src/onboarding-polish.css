@@ -272,7 +272,7 @@
   box-shadow: 3px 3px 0 var(--ink);
   font-size: 15px;
 }
-.docs-flow-node {
+.docs-flow span.docs-flow-node {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -286,10 +286,10 @@
   font-size: 15px;
   line-height: 1.2;
 }
-.docs-flow-node.is-genie { background: var(--violet); color: var(--paper); }
-.docs-flow-node.is-tools { background: var(--mango); color: var(--ink); }
-.docs-flow-node.is-safety { background: var(--mint); color: var(--ink); }
-.docs-flow-node.is-kitchen { background: var(--plum); color: var(--paper); }
+.docs-flow .docs-flow-node.is-genie { background: var(--violet); color: var(--paper); }
+.docs-flow .docs-flow-node.is-tools { background: var(--mango); color: var(--ink); }
+.docs-flow .docs-flow-node.is-safety { background: var(--mint); color: var(--ink); }
+.docs-flow .docs-flow-node.is-kitchen { background: var(--plum); color: var(--paper); }
 .docs-flow-arrow {
   position: relative;
   width: 30px;

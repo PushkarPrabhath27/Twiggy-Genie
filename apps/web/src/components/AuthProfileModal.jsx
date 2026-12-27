@@ -9,6 +9,21 @@ const DIET_OPTIONS = [
 ];
 const ALLERGENS = ['peanut', 'dairy', 'gluten', 'shellfish', 'soy'];
 
+function getPasswordStrength(value) {
+  const pwd = String(value || '');
+  const checks = {
+    length: pwd.length >= 12,
+    letters: /[A-Za-z]/.test(pwd),
+    digits: /\d/.test(pwd),
+    symbols: /[^A-Za-z0-9]/.test(pwd),
+  };
+  const score = Object.values(checks).filter(Boolean).length;
+  if (!pwd) return { level: 'empty', label: 'Weak', bars: 0, checks };
+  if (checks.length && score >= 4) return { level: 'strong', label: 'Strong', bars: 3, checks };
+  if (checks.length || score >= 3) return { level: 'fair', label: 'Fair', bars: 2, checks };
+  return { level: 'weak', label: 'Weak', bars: 1, checks };
+}
+
 function OptionChips({ label, options, value, onChange }) {
   return (
     <fieldset className="modal-option-field">
@@ -157,10 +172,35 @@ export function AuthProfileModal({
               <label className="label-block">Password (12+ characters)
                 <input className="tg-input mt-4" type="password" required minLength={12} value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 12 characters" />
               </label>
-              <div className="password-meter" role="status" aria-live="polite">
-                <span className="password-meter-track" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.round(password.length / 12 * 100))}%` }} /></span>
-                <small>{password.length >= 12 ? 'Meets the 12-character minimum' : `${Math.max(0, 12 - password.length)} more characters needed`}</small>
-              </div>
+              {(() => {
+                const strength = getPasswordStrength(password);
+                return (
+                  <div className="password-meter" role="status" aria-live="polite">
+                    <div className="password-strength-bars" aria-hidden="true">
+                      {[1, 2, 3].map(bar => (
+                        <span
+                          key={bar}
+                          className={`password-strength-bar ${strength.bars >= bar ? `filled ${strength.level}` : ''}`}
+                        />
+                      ))}
+                    </div>
+                    <div className="password-strength-meta">
+                      <small>{password.length >= 12 ? 'Meets the 12-character minimum' : `${Math.max(0, 12 - password.length)} more characters needed`}</small>
+                      {password.length > 0 && (
+                        <span className={`password-strength-badge password-strength-badge--${strength.level}`}>
+                          {strength.label}
+                        </span>
+                      )}
+                    </div>
+                    <ul className="password-checks" aria-label="Password requirements">
+                      <li className={strength.checks.length ? 'met' : ''}>12+ chars</li>
+                      <li className={strength.checks.letters ? 'met' : ''}>Letters</li>
+                      <li className={strength.checks.digits ? 'met' : ''}>Digits</li>
+                      <li className={strength.checks.symbols ? 'met' : ''}>Symbols</li>
+                    </ul>
+                  </div>
+                );
+              })()}
               <div className="modal-grid-2">
                 <OptionChips label="City" options={CITIES.map(c => ({ id: c, label: c }))} value={city} onChange={setCity} />
                 <OptionChips label="Diet" options={DIET_OPTIONS} value={diet} onChange={setDiet} />

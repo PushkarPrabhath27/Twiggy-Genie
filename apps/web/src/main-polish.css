@@ -1,0 +1,143 @@
+/* -------------------------------------------------------------------------- */
+/*  Final Experience Polish — Midnight Masala Street-Food Pop                 */
+/* -------------------------------------------------------------------------- */
+
+/* >4s honest API wait & retry banner */
+.slow-api-banner {
+  margin: 0 auto 18px; max-width: 720px; padding: 14px 18px;
+  border-radius: 16px; border: 2px solid var(--ink);
+  background: var(--mango); color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  font-size: 15px; font-weight: 600;
+}
+.slow-api-banner button {
+  min-height: 44px; padding: 0 16px; border-radius: 999px;
+  border: 2px solid var(--ink); background: var(--paper); color: var(--ink);
+  font-weight: 700; box-shadow: 2px 2px 0 var(--ink);
+}
+
+/* Ticket-stub "Order again · Your usual" cards */
+.usual-ticket {
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+  border-radius: 18px; border: 2px solid var(--ink);
+  background: var(--paper); color: var(--ink);
+  box-shadow: 5px 5px 0 var(--ink);
+  transition: transform 180ms var(--ease-std), box-shadow 180ms var(--ease-std);
+}
+.usual-ticket::before,
+.usual-ticket::after {
+  content: ''; position: absolute; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--cream); border: 2px solid var(--ink); right: 102px;
+}
+.usual-ticket::before { top: -8px; }
+.usual-ticket::after { bottom: -8px; }
+.usual-ticket:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 var(--ink); }
+.usual-ticket img {
+  width: 56px; height: 56px; border-radius: 14px; object-fit: cover;
+  border: 2px solid var(--ink); flex: none;
+}
+.usual-ticket .usual-copy { flex: 1; min-width: 0; }
+.usual-ticket .usual-copy b { display: block; font-size: 15px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.usual-ticket .usual-copy small { font-size: 14px; color: var(--ink); opacity: 0.78; }
+.usual-ticket .btn-add {
+  min-height: 44px; min-width: 84px; padding: 0 12px;
+  border-radius: 12px; border: 2px solid var(--ink);
+  background: var(--saffron); color: var(--ink); font-weight: 800;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+/* Chilli spice icons, ETA scooter & Why-this-fits badges */
+.spice-chillies { display: inline-flex; align-items: center; gap: 2px; font-size: 14px; }
+.spice-chillies .chilli-off { opacity: 0.25; filter: grayscale(1); }
+.eta-scooter-pill { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--ink); }
+.fit-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.fit-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 999px;
+  border: 1.5px solid var(--ink); background: var(--mint); color: var(--ink);
+  font-size: 12px; font-weight: 700;
+}
+.btn-menu-link {
+  margin-top: 6px; justify-self: start;
+  min-height: 40px; padding: 0 12px; border-radius: 999px;
+  border: 2px solid var(--ink); background: var(--cream); color: var(--ink);
+  font-size: 14px; font-weight: 700;
+}
+.btn-menu-link:hover { background: var(--mango); }
+.show-more-wrap { display: flex; justify-content: center; margin-top: 22px; }
+
+/* Sticky Mini-Cart Bar */
+.mini-cart-bar {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 42;
+  width: min(520px, calc(100vw - 24px)); min-height: 56px; padding: 8px 14px;
+  border-radius: 999px; border: 2px solid var(--ink);
+  background: var(--chilli); color: #ffffff;
+  box-shadow: 5px 5px 0 var(--ink);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.mini-cart-bar strong { font-size: 15px; font-weight: 800; }
+.mini-cart-bar button {
+  min-height: 40px; padding: 0 16px; border-radius: 999px;
+  border: 2px solid var(--ink); background: var(--mango); color: var(--ink);
+  font-size: 14px; font-weight: 800;
+}
+@media (max-width: 760px) {
+  .mini-cart-bar { bottom: 84px; }
+}
+
+/* Cart Receipt Torn-Edge & Budget Meter */
+.bill-box.receipt-edge {
+  position: relative; background: var(--paper); color: var(--ink);
+  border-top: 2px dashed var(--ink); border-bottom: 2px dashed var(--ink);
+  padding: 16px 18px;
+}
+.budget-meter { margin-top: 8px; display: grid; gap: 4px; }
+.budget-meter-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--ink); }
+.budget-meter-track { height: 10px; border-radius: 999px; border: 1.5px solid var(--ink); background: var(--cream); overflow: hidden; }
+.budget-meter-fill { height: 100%; background: var(--mint); transition: width 260ms var(--ease-std), background 200ms ease; }
+.budget-meter-fill.over { background: var(--chilli); }
+
+/* Genie Chat Starter Prompts & Animated MCP Timeline */
+.chat-starters { display: grid; gap: 8px; margin-top: 8px; }
+.chat-starter-chip {
+  text-align: left; min-height: 44px; padding: 8px 14px;
+  border-radius: 14px; border: 2px solid rgba(255,255,255,0.22);
+  background: rgba(255,255,255,0.08); color: #ffffff;
+  font-size: 14px; font-weight: 600;
+}
+.chat-starter-chip:hover { border-color: var(--mango); background: rgba(255,194,26,0.16); }
+
+.mcp-timeline {
+  display: grid; gap: 6px; margin-top: 8px; padding-left: 12px;
+  border-left: 2px solid var(--mango);
+}
+.mcp-timeline-step {
+  position: relative; padding: 6px 10px; border-radius: 10px;
+  background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
+  display: grid; gap: 2px;
+  animation: tgMsgIn 240ms var(--ease-std) both;
+}
+.mcp-timeline-step::before {
+  content: '✓'; position: absolute; left: -21px; top: 8px;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: var(--mint); color: var(--ink); font-size: 10px; font-weight: 900;
+  display: grid; place-items: center;
+}
+.mcp-timeline-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.mcp-timeline-head strong { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; color: var(--mango); }
+.mcp-timeline-head span { font-size: 12px; color: rgba(255,255,255,0.88); }
+.mcp-raw-details summary { cursor: pointer; font-size: 12px; color: var(--mango); margin-top: 2px; }
+.mcp-raw-details code { display: block; font-size: 11px; color: rgba(255,255,255,0.82); word-break: break-all; margin-top: 3px; }
+
+/* Inline cancel confirmation */
+.cancel-confirm-row {
+  display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
+  padding: 10px 12px; border-radius: 12px; border: 2px solid var(--chilli);
+  background: rgba(232,19,63,0.12); font-size: 14px; font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .usual-ticket, .mcp-timeline-step { animation: none !important; transition: none !important; }
+}

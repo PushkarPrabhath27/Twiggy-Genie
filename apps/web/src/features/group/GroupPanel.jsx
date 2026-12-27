@@ -1,6 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { getFoodImage } from '../../lib/catalogue.js';
 
+const GROUP_POLL_INTERVAL_MS = 6000;
+const AVATAR_TONES = ['mango', 'mint', 'violet', 'magenta', 'saffron'];
+
+function getMemberInitials(member, index) {
+  const raw = member?.display_name || member?.name || member?.label || member?.email || '';
+  const cleaned = String(raw).trim();
+  if (!cleaned) return `F${index + 1}`;
+  const parts = cleaned.split(/[\s@._-]+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return cleaned.slice(0, 2).toUpperCase();
+}
+
+function getMemberName(member, index, isHost) {
+  const raw = member?.display_name || member?.name || member?.label || '';
+  if (raw) return raw;
+  if (member?.is_host || (isHost && index === 0)) return 'Host';
+  return `Friend ${index + 1}`;
+}
+
 export function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteConsumed, availableDishes = [], onGroupChange, refreshKey = 0 }) {
   const [group, setGroup] = useState(null);
   const [invite, setInvite] = useState('');
@@ -19,6 +38,7 @@ export function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteCon
   const autoJoinedRef = useRef('');
   const shareTriggerRef = useRef(null);
   const shareModalRef = useRef(null);
+
   useEffect(() => {
     if (!shareModalOpen) return;
     const trigger = shareTriggerRef.current;
@@ -39,16 +59,45 @@ export function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteCon
     document.addEventListener('keydown', onKeyDown);
     return () => { cancelAnimationFrame(frame); document.removeEventListener('keydown', onKeyDown); trigger?.focus(); };
   }, [shareModalOpen]);
+
   async function run(action) {
     setBusy(true); setError(''); setNotice('');
     try { await action(); } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
+
   async function load(id) {
     const next = await api(`/api/groups/${id}`);
     setGroup(next);
     onGroupChange?.(next);
   }
-  useEffect(() => { if (refreshKey && group?.group_id) load(group.group_id).catch(() => {}); }, [refreshKey]);
+
+  useEffect(() => {
+    if (refreshKey && group?.group_id) load(group.group_id).catch(() => {});
+  }, [refreshKey]);
+
+  // Safe background polling every 6s while a group is open and tab is visible.
+  useEffect(() => {
+    if (!group?.group_id || group.status !== 'open') return undefined;
+    let cancelled = false;
+    const groupId = group.group_id;
+    const timer = setInterval(async () => {
+      if (cancelled || document.hidden) return;
+      try {
+        const next = await api(`/api/groups/${groupId}`);
+        if (!cancelled && next && typeof next === 'object') {
+          setGroup(next);
+          onGroupChange?.(next);
+        }
+      } catch {
+        // Silent background poll failure keeps manual refresh available without UI noise.
+      }
+    }, GROUP_POLL_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [group?.group_id, group?.status, api]);
+
   useEffect(() => {
     if (!dishSearch.trim()) { setSearchedDishes([]); return; }
     let cancelled = false;
@@ -60,7 +109,9 @@ export function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteCon
     }, 200);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [dishSearch]);
+
   const dishMatches = [...searchedDishes, ...availableDishes].filter((d, index, list) => list.findIndex(item => item.dish_id === d.dish_id) === index && `${d.name} ${d.restaurant_name}`.toLowerCase().includes(dishSearch.toLowerCase())).slice(0, 8);
+
   useEffect(() => {
     if (!pendingInvite || group || autoJoinedRef.current === pendingInvite) return;
     autoJoinedRef.current = pendingInvite;
@@ -74,6 +125,7 @@ export function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteCon
       onInviteConsumed?.();
     });
   }, [pendingInvite]);
+
   const shareUrl = invite ? `${window.location.origin}/?group=${encodeURIComponent(invite)}` : '';
   async function copyShareLink() {
     if (!shareUrl) return;
@@ -87,17 +139,31 @@ export function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteCon
       setNotice('Clipboard unavailable. Select and copy the shareable link below.');
     }
   }
+
+  const memberCount = Math.max(0, Number(group?.member_count) || 0);
+  const memberList = Array.isArray(group?.members) && group.members.length > 0
+    ? group.members
+    : Array.from({ length: memberCount }, (_, idx) => ({
+      id: `member-${idx}`,
+      label: idx === 0 && group?.role === 'host' ? 'You (host)' : idx === 0 ? 'Host' : `Friend ${idx + 1}`,
+      is_host: idx === 0,
+    }));
+
   return (
-    <details className="group-panel" open={Boolean(pendingInvite)}>
-      <summary>
-        <div>Order together<span>Invite friends with a shared link</span></div>
-        <span aria-hidden="true">⌄</span>
+    <details className="group-panel group-panel--friends" open={Boolean(pendingInvite)}>
+      <summary className="group-panel-summary">
+        <div className="group-panel-heading">
+          <span className="group-panel-kicker">Order with friends</span>
+          <strong className="group-panel-title">Order together</strong>
+          <span className="group-panel-sub">Invite friends with a shared link</span>
+        </div>
+        <span className="group-panel-chevron" aria-hidden="true">⌄</span>
       </summary>
       <div className="group-body">
         {!group ? (
           <div className="group-entry">
             <p className="muted-note m-0">Each person joins with their own demo profile. Only the host can add suggestions to their cart and approve checkout.</p>
-            <button type="button" disabled={busy} onClick={() => run(async () => { const c = await api('/api/groups', { method: 'POST', body: JSON.stringify({}) }); setInvite(c.invite_code); setShowInvite(false); await onCartChanged(); await load(c.group_id); })}>Start a group</button>
+            <button type="button" className="btn-primary group-start-btn" disabled={busy} onClick={() => run(async () => { const c = await api('/api/groups', { method: 'POST', body: JSON.stringify({}) }); setInvite(c.invite_code); setShowInvite(false); await onCartChanged(); await load(c.group_id); })}>Start a group</button>
             <form onSubmit={e => { e.preventDefault(); run(async () => { const j = await api('/api/groups/join', { method: 'POST', body: JSON.stringify({ invite_code: joinCode.trim() }) }); setInvite(''); setJoinCode(''); await onCartChanged(); await load(j.group_id); }); }}>
               <label htmlFor="group-invite-input">Have an invite code?</label>
               <div>
@@ -108,7 +174,28 @@ export function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteCon
           </div>
         ) : (
           <div className="group-entry">
-            <div><strong>{group.role === 'host' ? 'Your group' : 'Joined group'}</strong> · <span className="txt-sec">{group.member_count} member{group.member_count === 1 ? '' : 's'} · {group.status}</span></div>
+            <div className="group-status-bar">
+              <div><strong>{group.role === 'host' ? 'Your group' : 'Joined group'}</strong> · <span className="txt-sec">{group.member_count} member{group.member_count === 1 ? '' : 's'} · {group.status}</span></div>
+              {group.status === 'open' && <span className="group-live-pill">Live sync · 6s</span>}
+            </div>
+            {memberList.length > 0 && (
+              <ul className="group-members" aria-label="Group members">
+                {memberList.map((member, index) => {
+                  const tone = AVATAR_TONES[index % AVATAR_TONES.length];
+                  const diet = member?.diet ? String(member.diet).trim().toLowerCase() : '';
+                  const displayName = getMemberName(member, index, group.role === 'host');
+                  return (
+                    <li className="group-member-pill" key={member.id ?? member.user_id ?? index}>
+                      <span className={`group-member-avatar group-member-avatar--${tone}`} aria-hidden="true">
+                        {getMemberInitials(member, index)}
+                      </span>
+                      <span className="group-member-name">{displayName}</span>
+                      {diet && <span className={`group-diet-badge group-diet-badge--${diet}`}>{diet}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
             {group.role === 'host' && invite && group.status === 'open' && (
               <div>
                 <div className="action-row">

@@ -176,7 +176,7 @@ test('restaurant conflict Keep retains the existing cart; Replace uses versioned
     ['D0002', 1, 1], ['D0002', 1, 1], ['D0001', 0, 1], ['D0002', 1, 2],
   ]);
   expect(fixture.cart().lines.map(line => line.dish_id)).toEqual(['D0002']);
-  await page.getByRole('button', { name: /Cart/i }).click();
+  await page.locator('header').getByRole('button', { name: /Cart/i }).click();
   await expect(page.getByRole('dialog', { name: 'Order summary' })).toContainText('Paneer Tikka');
 });
 
@@ -217,7 +217,7 @@ test('high-value checkout requires a second distinct confirmation even without a
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Create a demo profile' }).click();
-  await page.getByRole('button', { name: /Cart/i }).click();
+  await page.locator('header').getByRole('button', { name: /Cart/i }).click();
   const cart = page.getByRole('dialog', { name: 'Order summary' });
   await cart.getByRole('button', { name: 'Review your order · ₹2200' }).click();
   await expect(cart.getByRole('timer', { name: 'Time remaining to approve' })).toContainText('left to approve');

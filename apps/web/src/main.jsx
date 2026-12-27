@@ -7,6 +7,9 @@ import './header-nav.css';
 import './hero-phase2.css';
 import './voice-genie.css';
 import './onboarding-polish.css';
+import './sky-footer.css';
+import './section7-polish.css';
+import './main-polish.css';
 import { HeroExamples } from './components/HeroExamples.jsx';
 import { OrderTrackerCard } from './components/OrderTrackerCard.jsx';
 import { TimeSuggestions } from './components/TimeSuggestions.jsx';
@@ -17,6 +20,9 @@ import { LampLogo } from './components/LampLogo.jsx';
 import { VoiceOrb } from './components/VoiceOrb.jsx';
 import { ThaliProgress, CityLandmarkIcon, BudgetPlate } from './components/OnboardingArt.jsx';
 import { FoodSkeletonGrid } from './components/FoodSkeletons.jsx';
+import { FooterSkyline } from './components/FooterSkyline.jsx';
+import { FullMenuSheet } from './components/FullMenuSheet.jsx';
+import { EmptyTiffin } from './components/EmptyTiffin.jsx';
 
 import { CITIES, SORT_OPTIONS, CUISINES, DIET_OPTIONS, ALLERGY_OPTIONS, getFoodImage, assignUniqueRestaurantImages } from './lib/catalogue.js';
 import { readChatStream, formatGenieReply } from './lib/chat-stream.js';
@@ -66,6 +72,18 @@ function App() {
   const [filters, setFilters] = useState({ vegOnly: false, spicy: false, budget: false, openNow: true });
   const [restaurants, setRestaurants] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
+  const [slowApi, setSlowApi] = useState(false);
+  const [slowMsgIdx, setSlowMsgIdx] = useState(0);
+  const [menuRestaurant, setMenuRestaurant] = useState(null);
+  const [visibleCount, setVisibleCount] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 768 ? 8 : 24));
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+
+  useEffect(() => {
+    if (!loadingList) { setSlowApi(false); setSlowMsgIdx(0); return; }
+    const wait = setTimeout(() => setSlowApi(true), 4000);
+    const rot = setInterval(() => setSlowMsgIdx(i => (i + 1) % 3), 3500);
+    return () => { clearTimeout(wait); clearInterval(rot); };
+  }, [loadingList]);
 
   const [chatOpen, setChatOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -998,13 +1016,13 @@ function App() {
               </div>
               <div className="usual-grid">
                 {usualItems.map(item => (
-                  <div className="usual-card" key={item.dish_id}>
+                  <div className="usual-ticket" key={item.dish_id}>
                     <img src={getFoodImage(item.dish_name, item.restaurant_name)} alt={item.dish_name || item.dish_id} />
                     <div className="usual-copy">
                       <b>{item.dish_name || item.dish_id}</b>
                       <small>{item.restaurant_name || 'Past kitchen'}{item.unit_price_inr ? ` · ₹${item.unit_price_inr}` : ''}</small>
                     </div>
-                    <button type="button" className="btn-add" onClick={() => sendChat(item.restaurant_name ? `usual from ${item.restaurant_name}` : 'order my usual')}>REORDER</button>
+                    <button type="button" className="btn-add" onClick={() => sendChat(item.restaurant_name ? `usual from ${item.restaurant_name}` : 'order my usual')}>Reorder</button>
                   </div>
                 ))}
               </div>
@@ -1059,10 +1077,19 @@ function App() {
             </div>
 
             {loadingList ? (
-              <FoodSkeletonGrid count={4} />
+              <>
+                {slowApi && (
+                  <div className="slow-api-banner" role="status" aria-live="polite">
+                    <span>{['Waking the kitchen server (free-tier cold start)…', 'Still checking verified menus safely…', 'Almost ready — thanks for waiting!'][slowMsgIdx]}</span>
+                    <button type="button" onClick={() => loadRestaurants(token, selectedCuisine || searchQuery)}>Retry</button>
+                  </div>
+                )}
+                <FoodSkeletonGrid count={4} />
+              </>
             ) : displayedRestaurants.length > 0 ? (
+              <>
               <div className="rest-grid">
-                {displayedRestaurants.map((r, idx) => {
+                {displayedRestaurants.slice(0, visibleCount).map((r, idx) => {
                   const rating = Number(r.rating ?? 0);
                   const rClass = rating >= 4 ? 'high' : rating >= 3 ? 'mid' : 'low';
                   const lead = r.dishes?.[0];
@@ -1074,6 +1101,7 @@ function App() {
                     return true;
                   }).slice(0, 2);
                   const etaMin = lead?.eta_minutes;
+                  const withinBudget = profile?.budget_inr != null && lead?.price_inr != null && lead.price_inr <= profile.budget_inr;
                   return (
                     <article className="rest-card reveal" key={r.id}>
                       <div className="rest-media">
@@ -1087,22 +1115,38 @@ function App() {
                         </div>
                         <div className="rest-sub">{r.cuisine} · {r.city}</div>
                         <div className="rest-meta">
-                          {etaMin != null && <span>⏱ {etaMin} min</span>}
+                          {etaMin != null && (
+                            <span className="eta-scooter-pill">
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="2.5" /><circle cx="18.5" cy="17.5" r="2.5" /><path d="M15 6h3l2 5h-5" /><path d="M8 17.5h8l1.5-6.5h-6L9 14H5.5" /></svg>
+                              {etaMin} min
+                            </span>
+                          )}
                           {etaMin != null && lead?.price_inr != null && <span>·</span>}
                           {lead?.price_inr != null && <span>from ₹{lead.price_inr}</span>}
                         </div>
+                        {profile && (
+                          <div className="fit-badges" aria-label="Why this fits you">
+                            <span className="fit-badge">✓ {profile.diet === 'veg' ? 'Veg safe' : `${profile.diet} ok`}</span>
+                            {profile.allergens?.length > 0 && <span className="fit-badge">✓ Allergen-free</span>}
+                            {withinBudget && <span className="fit-badge">✓ Under ₹{profile.budget_inr}</span>}
+                          </div>
+                        )}
+                        <button type="button" className="btn-menu-link" onClick={() => setMenuRestaurant(r)}>View full menu</button>
                       </div>
                       {uniqueDishes.length > 0 && (
                         <div className="dish-strip">
                           {uniqueDishes.map(d => {
                             const q = cartQtyMap.get(d.dish_id) || 0;
+                            const chilliCount = Math.min(3, Math.ceil((d.spice_level ?? 0) / 2));
                             return (
                               <div className="dish-row" key={d.dish_id}>
                                 <div className="dish-row-info">
                                   <span className="dish-row-name"><span className={`veg-sq ${d.veg_type === 'nonveg' ? 'nonveg' : d.veg_type === 'egg' ? 'egg' : ''}`}><i /></span>{d.name}</span>
                                   <span className="dish-row-meta">
                                     ₹{d.price_inr}
-                                    <span className="flames" aria-label={`Spice ${d.spice_level}`}>{[1, 2, 3].map(n => <i key={n} className={n <= Math.ceil((d.spice_level ?? 0) / 2) ? 'on' : ''} />)}</span>
+                                    <span className="spice-chillies" aria-label={`Spice ${d.spice_level}`}>
+                                      {[1, 2, 3].map(n => <span key={n} className={n <= chilliCount ? '' : 'chilli-off'} aria-hidden="true">🌶</span>)}
+                                    </span>
                                   </span>
                                 </div>
                                 {q > 0 ? (
@@ -1112,7 +1156,7 @@ function App() {
                                     <button type="button" aria-label="Increase quantity" onClick={() => editCartQty(d.dish_id, q + 1)}>+</button>
                                   </div>
                                 ) : (
-                                  <button type="button" className="btn-add" disabled={adding === d.dish_id} onClick={() => editCartQty(d.dish_id, 1, r.name)}>ADD</button>
+                                  <button type="button" className="btn-add" disabled={adding === d.dish_id} onClick={() => editCartQty(d.dish_id, 1, r.name)}>{adding === d.dish_id ? '…' : 'ADD'}</button>
                                 )}
                                 {activeGroup?.status === 'open' && <button type="button" className="suggest-to-group" onClick={() => suggestToGroup(d.dish_id)}>Suggest to group</button>}
                               </div>
@@ -1124,6 +1168,14 @@ function App() {
                   );
                 })}
               </div>
+              {displayedRestaurants.length > visibleCount && (
+                <div className="show-more-wrap">
+                  <button type="button" className="btn-primary" onClick={() => setVisibleCount(c => c + 12)}>
+                    Show more ({displayedRestaurants.length - visibleCount} left)
+                  </button>
+                </div>
+              )}
+              </>
             ) : (
               <div className="empty-box">
                 <div className="empty-icon" aria-hidden="true">
@@ -1162,6 +1214,7 @@ function App() {
       </main>
 
       <footer className="tg-footer">
+        <FooterSkyline />
         <div className="tg-footer-inner">
           <div className="tg-logo"><LampLogo size={28} /><span>twiggy</span>{' '}<span className="accent-word">genie</span></div>
           <nav className="tg-footer-links" aria-label="Footer">
@@ -1208,15 +1261,18 @@ function App() {
                       <details className="trace-mini">
                         <summary>Verified via {m.toolCalls ?? m.toolTrace?.length ?? m.toolSequence.length} MCP calls</summary>
                         {m.toolTrace?.length > 0 ? (
-                          <div className="trace-list">
+                          <div className="mcp-timeline">
                             {m.toolTrace.map((step, k) => (
-                              <div className="trace-step" key={k}>
-                                <div className="trace-step-head">
-                                  <span className="trace-tool-name">{step.tool}</span>
-                                  {step.summary && <span className="trace-tool-summary">{step.summary}</span>}
+                              <div className="mcp-timeline-step" key={k}>
+                                <div className="mcp-timeline-head">
+                                  <strong>{step.tool}</strong>
+                                  {step.summary && <span>{step.summary}</span>}
                                 </div>
                                 {step.input && Object.keys(step.input).length > 0 && (
-                                  <code className="trace-tool-args">{JSON.stringify(step.input)}</code>
+                                  <details className="mcp-raw-details">
+                                    <summary>Details</summary>
+                                    <code>{JSON.stringify(step.input)}</code>
+                                  </details>
                                 )}
                               </div>
                             ))}
@@ -1252,6 +1308,13 @@ function App() {
                   </div>
                 </div>
               ))}
+              {messages.length <= 1 && !busy && (
+                <div className="chat-starters" role="group" aria-label="Starter prompts">
+                  {['Spicy veg under ₹300, no peanuts', 'Quick dosa under 30 min', 'Kuch accha dinner suggest karo', 'What is my usual order?'].map(p => (
+                    <button key={p} type="button" className="chat-starter-chip" onClick={() => sendChat(p)}>{p}</button>
+                  ))}
+                </div>
+              )}
               {order?.order_id && (chatTrackedOrderId === order.order_id || messages.some(m => m.orderId === order.order_id)) && <div className="chat-live-tracker"><OrderTrackerCard order={order} compact city={profile?.city || form.city} items={order.lines || []} onMinimize={() => setShowConfirm(false)} /><button type="button" className="btn-ghost" onClick={() => setShowConfirm(true)}>Open full tracking</button></div>}
               {busy && <div className="chat-msg assistant"><span className="chat-mini-mascot" aria-hidden="true"><GenieMascot state="thinking" size={30} /></span><div className="chat-bubble"><span className="typing-dots"><i /><i /><i /></span></div></div>}
             </div>
@@ -1309,10 +1372,24 @@ function App() {
                     </div>
                   ))}
                 </div>
-                <div className="bill-box">
+                <div className="bill-box receipt-edge">
                   <div className="bill-row r0"><span>Item total</span><span>₹{cart.total_inr}</span></div>
                   <div className="bill-row r1"><span>Taxes &amp; delivery</span><span>₹0</span></div>
                   <div className="bill-row grand r2"><span>Grand total</span><span>₹{cart.total_inr}</span></div>
+                  {profile?.budget_inr > 0 && (
+                    <div className="budget-meter" aria-label="Budget meter">
+                      <div className="budget-meter-head">
+                        <span>{cart.total_inr <= profile.budget_inr ? 'Within budget' : 'Over budget'}</span>
+                        <span>₹{cart.total_inr} / ₹{profile.budget_inr}</span>
+                      </div>
+                      <div className="budget-meter-track">
+                        <div
+                          className={`budget-meter-fill ${cart.total_inr > profile.budget_inr ? 'over' : ''}`}
+                          style={{ width: `${Math.min(100, (cart.total_inr / profile.budget_inr) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="cart-foot">
                   {preview && (
@@ -1338,13 +1415,7 @@ function App() {
                 </div>
               </>
             ) : (
-              <div className="empty-box empty-cart-wrap">
-                <div className="empty-icon" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6" /></svg>
-                </div>
-                <h3>Your cart is empty</h3>
-                <p>Add dishes from verified kitchens or ask Genie.</p>
-              </div>
+              <EmptyTiffin onSuggest={prompt => { setCartOpen(false); sendChat(prompt); }} />
             )}
           </aside>
         </>
@@ -1384,13 +1455,46 @@ function App() {
             <p className="txt-muted-xs mt-4">Simulated order — no payment or delivery.</p>
             <div className="confirm-actions">
               <button type="button" className="btn-ghost" onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}`)); } catch (e) { showToast(e.message); } }}>Refresh tracking</button>
-              {!['DELIVERED', 'CANCELLED'].includes(order.status) && (
-                <button type="button" className="btn-ghost" onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}/cancel`, { method: 'POST', body: JSON.stringify({}) })); } catch (e) { showToast(e.message); } }}>Cancel order</button>
+              {!['DELIVERED', 'CANCELLED'].includes(order.status) && !confirmCancelOpen && (
+                <button type="button" className="btn-ghost" onClick={() => setConfirmCancelOpen(true)}>Cancel order</button>
               )}
-              <button type="button" className="btn-primary" onClick={() => setShowConfirm(false)}>Minimize</button>
+              <button type="button" className="btn-primary" onClick={() => { setConfirmCancelOpen(false); setShowConfirm(false); }}>Minimize</button>
             </div>
+            {confirmCancelOpen && !['DELIVERED', 'CANCELLED'].includes(order.status) && (
+              <div className="cancel-confirm-row mt-8" role="alertdialog" aria-label="Confirm cancel order">
+                <span>Cancel this order?</span>
+                <button type="button" className="btn-primary" onClick={async () => {
+                  try {
+                    setOrder(await api(`/api/orders/${order.order_id}/cancel`, { method: 'POST', body: JSON.stringify({}) }));
+                    setConfirmCancelOpen(false);
+                  } catch (e) { showToast(e.message); }
+                }}>Yes, cancel</button>
+                <button type="button" className="btn-ghost" onClick={() => setConfirmCancelOpen(false)}>Keep order</button>
+              </div>
+            )}
           </div>
         </div>
+      )}
+
+      {/* Sticky Mini-Cart Bar */}
+      {cartCount > 0 && !cartOpen && !chatOpen && !showConfirm && !authModalOpen && (
+        <div className="mini-cart-bar" role="status" aria-live="polite">
+          <strong>{cartCount} item{cartCount === 1 ? '' : 's'} · ₹{cart?.total_inr ?? 0}</strong>
+          <button type="button" onClick={() => setCartOpen(true)}>View cart</button>
+        </div>
+      )}
+
+      {/* Full Menu Sheet */}
+      {menuRestaurant && (
+        <FullMenuSheet
+          restaurant={menuRestaurant}
+          api={api}
+          cartQtyMap={cartQtyMap}
+          onEditQty={editCartQty}
+          onClose={() => setMenuRestaurant(null)}
+          activeGroup={activeGroup}
+          onSuggestToGroup={suggestToGroup}
+        />
       )}
 
       {/* Floating Active Order Pill */}
