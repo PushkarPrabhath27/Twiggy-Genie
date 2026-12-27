@@ -1381,7 +1381,6 @@ function App() {
               onMinimize={() => setShowConfirm(false)}
               onReorder={() => { setShowConfirm(false); sendChat('order my usual'); }}
             />
-            <p className="txt-muted-xs mt-8">Status: <strong>{order.status}</strong> · Reference {order.order_id}</p>
             <p className="txt-muted-xs mt-4">Simulated order — no payment or delivery.</p>
             <div className="confirm-actions">
               <button type="button" className="btn-ghost" onClick={async () => { try { setOrder(await api(`/api/orders/${order.order_id}`)); } catch (e) { showToast(e.message); } }}>Refresh tracking</button>
