@@ -681,7 +681,7 @@ export function OrderTrackerCard({ order, compact = false, city = '', items = []
         <details className="ot-details">
           <summary>Order details</summary>
           <div className="ot-details-body">
-            <span>Status: {status}</span>
+            <span>Current state: {status}</span>
             <span>Order ID: {orderId}</span>
             {order?.total_inr != null && <span>Total: ₹{order.total_inr}</span>}
           </div>
