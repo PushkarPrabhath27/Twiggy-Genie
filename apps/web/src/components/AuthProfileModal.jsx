@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'];
 const DIET_OPTIONS = [
@@ -8,6 +8,25 @@ const DIET_OPTIONS = [
   { id: 'eggetarian', label: 'Eggetarian' },
 ];
 const ALLERGENS = ['peanut', 'dairy', 'gluten', 'shellfish', 'soy'];
+
+function OptionChips({ label, options, value, onChange }) {
+  return (
+    <fieldset className="modal-option-field">
+      <legend className="label-block">{label}</legend>
+      <div className="modal-option-grid">
+        {options.map(option => (
+          <button
+            key={option.id}
+            type="button"
+            className={`modal-option-chip ${value === option.id ? 'active' : ''}`}
+            aria-pressed={value === option.id}
+            onClick={() => onChange(option.id)}
+          >{option.label}</button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 export function AuthProfileModal({
   open,
@@ -31,6 +50,61 @@ export function AuthProfileModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const dialogRef = useRef(null);
+  const returnFocusRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    setTab(profile ? 'profile' : 'login');
+    setEmail('');
+    setPassword('');
+    setCity(profile?.city || 'Bengaluru');
+    setAddressLabel(profile?.address_label || 'Home');
+    setDiet(profile?.diet || 'veg');
+    setAllergens(profile?.allergens || []);
+    setBudget(profile?.budget_inr ?? 500);
+    setError('');
+    setNotice('');
+    returnFocusRef.current = document.activeElement;
+    const frame = requestAnimationFrame(() => dialogRef.current?.querySelector('[role="tab"]')?.focus());
+
+    function onKeyDown(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+      if (event.key !== 'Tab') return;
+      const focusable = [...(dialogRef.current?.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled])') || [])]
+        .filter(element => element.getClientRects().length > 0 && element.tabIndex >= 0);
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!dialogRef.current?.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('keydown', onKeyDown);
+      if (returnFocusRef.current?.isConnected) returnFocusRef.current.focus();
+    };
+  }, [open]);
+
+  function onTabKeyDown(event) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const tabs = [...event.currentTarget.querySelectorAll('[role="tab"]')];
+    const current = tabs.indexOf(document.activeElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+      : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    event.preventDefault();
+    tabs[next]?.click();
+    tabs[next]?.focus();
+  }
 
   if (!open) return null;
 
@@ -45,23 +119,23 @@ export function AuthProfileModal({
 
   return (
     <>
-      <button type="button" className="sheet-backdrop" aria-label="Close account modal" onClick={onClose} />
-      <div className="modal-dialog" role="dialog" aria-modal="true" aria-label="Account and profile">
+      <div className="sheet-backdrop" aria-hidden="true" onClick={onClose} />
+      <div ref={dialogRef} className="modal-dialog" role="dialog" aria-modal="true" aria-label="Account and profile">
         <div className="tg-sheet-head">
           <div>
             <h3>{profile ? 'Your Account & Profile' : 'Sign in to Twiggy Genie'}</h3>
-            <small>{profile ? `${authMode === 'cookie' ? 'Account session' : 'Demo profile'} · ${profile.city}` : 'M1 Auth, address, diet & allergen protection'}</small>
+            <small>{profile ? `${authMode === 'cookie' ? 'Account session' : 'Demo profile'} · ${profile.city}` : 'Your city, diet and allergies help Genie find a better fit.'}</small>
           </div>
           <button type="button" className="icon-close" aria-label="Close account modal" onClick={onClose}>×</button>
         </div>
 
-        <div className="modal-tabs" role="tablist">
-          {profile && <button type="button" role="tab" aria-selected={tab === 'profile'} className={tab === 'profile' ? 'active' : ''} onClick={() => { setTab('profile'); setError(''); setNotice(''); }}>Profile</button>}
-          <button type="button" role="tab" aria-selected={tab === 'login'} className={tab === 'login' ? 'active' : ''} onClick={() => { setTab('login'); setError(''); setNotice(''); }}>Log in</button>
-          <button type="button" role="tab" aria-selected={tab === 'signup'} className={tab === 'signup' ? 'active' : ''} onClick={() => { setTab('signup'); setError(''); setNotice(''); }}>Sign up</button>
+        <div className="modal-tabs" role="tablist" aria-label="Account sections" onKeyDown={onTabKeyDown}>
+          {profile && <button id="account-tab-profile" aria-controls="account-tab-panel" tabIndex={tab === 'profile' ? 0 : -1} type="button" role="tab" aria-selected={tab === 'profile'} className={tab === 'profile' ? 'active' : ''} onClick={() => { setTab('profile'); setError(''); setNotice(''); }}>Profile</button>}
+          <button id="account-tab-login" aria-controls="account-tab-panel" tabIndex={tab === 'login' ? 0 : -1} type="button" role="tab" aria-selected={tab === 'login'} className={tab === 'login' ? 'active' : ''} onClick={() => { setTab('login'); setError(''); setNotice(''); }}>Log in</button>
+          <button id="account-tab-signup" aria-controls="account-tab-panel" tabIndex={tab === 'signup' ? 0 : -1} type="button" role="tab" aria-selected={tab === 'signup'} className={tab === 'signup' ? 'active' : ''} onClick={() => { setTab('signup'); setError(''); setNotice(''); }}>Sign up</button>
         </div>
 
-        <div className="modal-body">
+        <div id="account-tab-panel" className="modal-body" role="tabpanel" aria-labelledby={`account-tab-${tab}`}>
           {tab === 'login' && (
             <form className="step-stack" onSubmit={e => { e.preventDefault(); run(async () => { await onLogin({ email, password }); onClose(); }); }}>
               <label className="label-block">Email
@@ -83,23 +157,19 @@ export function AuthProfileModal({
               <label className="label-block">Password (12+ characters)
                 <input className="tg-input mt-4" type="password" required minLength={12} value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 12 characters" />
               </label>
+              <div className="password-meter" role="status" aria-live="polite">
+                <span className="password-meter-track" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.round(password.length / 12 * 100))}%` }} /></span>
+                <small>{password.length >= 12 ? 'Meets the 12-character minimum' : `${Math.max(0, 12 - password.length)} more characters needed`}</small>
+              </div>
               <div className="modal-grid-2">
-                <label className="label-block">City
-                  <select className="tg-input mt-4" value={city} onChange={e => setCity(e.target.value)}>
-                    {CITIES.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </label>
-                <label className="label-block">Diet
-                  <select className="tg-input mt-4" value={diet} onChange={e => setDiet(e.target.value)}>
-                    {DIET_OPTIONS.map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
-                  </select>
-                </label>
+                <OptionChips label="City" options={CITIES.map(c => ({ id: c, label: c }))} value={city} onChange={setCity} />
+                <OptionChips label="Diet" options={DIET_OPTIONS} value={diet} onChange={setDiet} />
               </div>
               <div>
                 <span className="label-block">Allergens to block</span>
                 <div className="chip-group">
                   {ALLERGENS.map(a => (
-                    <button key={a} type="button" className={`sel-chip ${allergens.includes(a) ? 'active' : ''}`} onClick={() => toggleAllergen(a)}>{a}</button>
+                    <button key={a} type="button" className={`sel-chip ${allergens.includes(a) ? 'active' : ''}`} aria-pressed={allergens.includes(a)} onClick={() => toggleAllergen(a)}>{a}</button>
                   ))}
                 </div>
               </div>
@@ -122,22 +192,14 @@ export function AuthProfileModal({
                 <input className="tg-input mt-4" required maxLength={160} value={addressLabel} onChange={e => setAddressLabel(e.target.value)} placeholder="Home · Indiranagar" />
               </label>
               <div className="modal-grid-2">
-                <label className="label-block">City
-                  <select className="tg-input mt-4" value={city} onChange={e => setCity(e.target.value)}>
-                    {CITIES.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </label>
-                <label className="label-block">Diet
-                  <select className="tg-input mt-4" value={diet} onChange={e => setDiet(e.target.value)}>
-                    {DIET_OPTIONS.map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
-                  </select>
-                </label>
+                <OptionChips label="City" options={CITIES.map(c => ({ id: c, label: c }))} value={city} onChange={setCity} />
+                <OptionChips label="Diet" options={DIET_OPTIONS} value={diet} onChange={setDiet} />
               </div>
               <div>
                 <span className="label-block">Allergens to block</span>
                 <div className="chip-group">
                   {ALLERGENS.map(a => (
-                    <button key={a} type="button" className={`sel-chip ${allergens.includes(a) ? 'active' : ''}`} onClick={() => toggleAllergen(a)}>{a}</button>
+                    <button key={a} type="button" className={`sel-chip ${allergens.includes(a) ? 'active' : ''}`} aria-pressed={allergens.includes(a)} onClick={() => toggleAllergen(a)}>{a}</button>
                   ))}
                 </div>
               </div>

@@ -2,6 +2,17 @@
 
 This is the persistent execution record. `Pending` means no implementation or evidence is claimed yet.
 
+## Current takeover checkpoint (2026-12-26)
+
+The table below is an earlier implementation checkpoint. For the current deployment, database and CI claims use `docs/HANDOFF.md`; for the active UI brief, see `docs/REDESIGN_STATUS.md` and `docs/REDESIGN_BASELINE.md`. The previous Render PostgreSQL expiry and local edge probe notes below describe an older hosting arrangement and should not be treated as the current Supabase configuration.
+
+- Branch: `feat/experience-redesign` from clean `main` commit `351f2f7`.
+- Existing production readiness check: `/health/ready` returned HTTP 200 with `{ "ok": true }` before this branch was deployed.
+- Phase 0 baseline: 15 Playwright passed, 3 skipped; 21 server unit passed, 2 PostgreSQL dependent skipped. OneDrive blocked default Vite esbuild config loading; web scripts now use Vite's runner config loader and `pnpm build` passes.
+- Phase 0 corrections passed local gates: `pnpm build` (28 Vite modules), server tests (22 passed, 2 PostgreSQL dependent skips), full Playwright (35 passed, 3 expected skips, 0 failed), and independent adversarial browser cases (6 passed). Ten fixture screenshots at 390px and 1440px are in `docs/screenshots/redesign-phase0/`; see `docs/REDESIGN_PHASE0_EVIDENCE.md`.
+- Phase 0 checkpoint `52f3346` was pushed to `feat/experience-redesign`; [branch CI #68](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/52034421641) passed its integration job. Its official-intent evaluations are unscored diagnostics, not a 40/40 score. The workflow currently warns that some action versions use deprecated Node 20 runtimes.
+- Phase 1 foundation is in the working tree: design tokens/local fonts, bright browse and plum chat theme, WebP derivatives, pure helper and GroupPanel extraction. After a review fix to clipboard fallback and WebP catalogue wiring, the latest `pnpm build` passed and full Playwright ran **41 passed, 3 expected skipped, 0 failed**; server tests ran 22 passed, 2 PostgreSQL-dependent skipped. The Phase 1 foundation was pushed as `56600c7` and [CI #69](https://github.com/PushkarPrabhath27/Twiggy-Genie/actions/runs/52071887135) passed; it does not yet have live Render deployment evidence. The remaining UI phases, full visual/contrast audit, release merge and live redesign verification remain pending.
+
 | Requirement | Owner | State | Evidence | Next action / blocker |
 |---|---|---|---|---|
 | M1 identity and isolated persistence | Lead + data | Eval auth, profile invalidation, isolation and account auth basics verified | Hosted runs through `ee5252e` passed cookie signup/login/logout, CSRF denial and token isolation | Add expiry and revocation tests |

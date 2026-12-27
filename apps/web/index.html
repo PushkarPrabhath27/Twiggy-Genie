@@ -3,17 +3,66 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1.0" />
-    <meta name="theme-color" content="#0d0c0b" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
-      rel="stylesheet"
-    />
+    <meta name="theme-color" content="#FFF4E2" />
+    <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
     <title>Twiggy Genie — Verified Indian Food Ordering</title>
+    <script>
+      try { if (sessionStorage.getItem('twiggy:splash-seen') === '1') document.documentElement.classList.add('tg-splash-seen'); }
+      catch { /* A blocked storage API must not block the app. */ }
+    </script>
+    <style>
+      #tg-splash { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; overflow: hidden; background: #2A0E4A; color: #FFF4E2; font-family: system-ui, sans-serif; text-align: center; opacity: 1; transition: opacity 100ms ease; animation: tg-splash-auto 750ms ease-out forwards; }
+      #tg-splash[hidden], .tg-splash-seen #tg-splash { display: none; }
+      #tg-splash.tg-splash-leaving { animation: none; opacity: 0; pointer-events: none; }
+      .tg-splash-inner { display: grid; justify-items: center; gap: 10px; padding: 24px; }
+      .tg-splash-icon { width: 96px; height: 96px; overflow: visible; }
+      .tg-splash-flame { transform-origin: 50% 75%; animation: tg-splash-breathe 650ms ease-in-out infinite alternate; }
+      .tg-splash-steam { animation: tg-splash-rise 320ms ease-out both; }
+      .tg-splash-name { margin: 0; font-size: clamp(30px, 7vw, 50px); font-weight: 900; letter-spacing: -.05em; line-height: 1; }
+      .tg-splash-name span { color: #FFC21A; }
+      .tg-splash-copy { margin: 0; font-size: 16px; font-weight: 600; }
+      .tg-splash-skip { position: absolute; top: 20px; right: 20px; min-width: 68px; min-height: 44px; padding: 8px 14px; border: 2px solid #FFF4E2; border-radius: 999px; background: transparent; color: #FFF4E2; font: 700 15px system-ui, sans-serif; cursor: pointer; }
+      .tg-splash-skip:focus-visible { outline: 3px solid #FFC21A; outline-offset: 3px; }
+      @keyframes tg-splash-breathe { to { transform: scale(1.12); } }
+      @keyframes tg-splash-rise { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+      @keyframes tg-splash-auto { 0%, 70% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
+      @media (prefers-reduced-motion: reduce) { #tg-splash { transition: none; animation: none; } .tg-splash-flame, .tg-splash-steam { animation: none; } }
+    </style>
+    <noscript><style>#tg-splash { display: none; }</style></noscript>
   </head>
   <body>
+    <div id="tg-splash" aria-label="Twiggy Genie introduction">
+      <button type="button" class="tg-splash-skip" aria-label="Skip introduction">Skip</button>
+      <div class="tg-splash-inner">
+        <svg class="tg-splash-icon" viewBox="0 0 96 96" fill="none" aria-hidden="true">
+          <path class="tg-splash-steam" d="M45 27c-11-10 11-10 1-20m12 22c-9-8 9-9 2-17" stroke="#FFC21A" stroke-width="4" stroke-linecap="round"/>
+          <path d="M29 55h43c2 0 4 2 3 4l-7 14H34L27 59c-1-2 0-4 2-4Z" fill="#FF7A00" stroke="#FFF4E2" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M36 55c2-12 10-19 15-19s13 7 15 19M36 73h31m-6 0 4 8H39l4-8" stroke="#FFF4E2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path class="tg-splash-flame" d="M48 52c-7-8 8-15 6-22 8 8 5 17-1 22" fill="#FF2E93"/>
+        </svg>
+        <p class="tg-splash-name">twiggy <span>genie</span></p>
+        <p class="tg-splash-copy" role="status">Waking the Genie…</p>
+      </div>
+    </div>
     <div id="root"></div>
+    <script>
+      (() => {
+        const splash = document.getElementById('tg-splash');
+        if (document.documentElement.classList.contains('tg-splash-seen')) { splash.remove(); return; }
+        const startedAt = performance.now();
+        try { sessionStorage.setItem('twiggy:splash-seen', '1'); } catch { /* Continue without storage. */ }
+        let finished = false;
+        const dismiss = () => {
+          if (finished) return;
+          finished = true;
+          splash.classList.add('tg-splash-leaving');
+          window.setTimeout(() => { splash.remove(); window.__twiggySplashDurationMs = performance.now() - startedAt; }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 100);
+        };
+        splash.querySelector('.tg-splash-skip').addEventListener('click', dismiss);
+        window.setTimeout(dismiss, matchMedia('(prefers-reduced-motion: reduce)').matches ? 180 : 350);
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

@@ -1,9 +1,8 @@
 import Fastify from "fastify";
 import pg from "pg";
 import { randomBytes, createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { registerStaticAssets } from "./static.mjs";
 import { createCommerce } from "./commerce.mjs";
 import { mountMcp } from "./mcp/mount.mjs";
 import { createChatController } from "./chat/controller.mjs";
@@ -182,21 +181,7 @@ app.post("/api/chat/stream", { preHandler: requireBearer }, async (request, repl
 
 mountMcp(app, { authenticateBearer: authenticateToken, commerceForUser: () => commerce });
 const webDist = fileURLToPath(new URL("../../web/dist/", import.meta.url));
-const contentTypes = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2" };
-app.get("/*", async (request, reply) => {
-  const relative = request.params["*"] || "index.html";
-  if (/^(?:api|mcp|health)(?:\/|$)/.test(relative)) return reply.code(404).send({ code: "NOT_FOUND", message: "Route not found." });
-  const target = resolve(webDist, relative);
-  if (target !== resolve(webDist) && !target.startsWith(resolve(webDist) + sep)) return reply.code(404).send();
-  try {
-    const body = await readFile(target);
-    reply.type(contentTypes[extname(target)] ?? "application/octet-stream");
-    return reply.send(body);
-  } catch (cause) {
-    if (cause.code !== "ENOENT" && cause.code !== "EISDIR") throw cause;
-    return reply.code(404).send({ code: "NOT_FOUND", message: "Asset not found." });
-  }
-});
+registerStaticAssets(app, webDist);
 await app.listen({ port, host: "0.0.0.0" });
 const shutdown = async () => { await app.close(); await pool.end(); };
 process.once("SIGINT", shutdown);

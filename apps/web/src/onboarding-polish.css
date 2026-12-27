@@ -1,0 +1,446 @@
+/* Onboarding illustrations, food skeletons, allergen stamp & developer terminal polish.
+ * Midnight Masala tokens only; >= 15px readable text; full prefers-reduced-motion support. */
+
+/* ---------- Thali Progress ---------- */
+.thali-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px 10px 12px;
+  border-radius: var(--r-card);
+  background: var(--cream);
+  border: 2px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.thali-progress-svg {
+  flex: none;
+  display: block;
+}
+.thali-bowl-fill {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 240ms var(--ease-enter);
+}
+.thali-bowl.is-filled .thali-bowl-fill {
+  animation: tgThaliPop 300ms var(--ease-enter) var(--bowl-delay, 0ms) both;
+}
+.thali-progress-meta {
+  display: grid;
+  gap: 2px;
+}
+.thali-progress-count {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.thali-progress-label {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* ---------- City Landmark Tiles ---------- */
+.city-landmark-tile {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 92px;
+  padding: 12px;
+  border-radius: var(--r-btn);
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+.city-landmark-tile:hover {
+  background: var(--mango);
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.city-landmark-tile.active,
+.city-landmark-tile[aria-pressed='true'] {
+  background: var(--plum);
+  color: var(--paper);
+  box-shadow: 0 0 0 var(--ink);
+  transform: translate(2px, 2px);
+}
+.city-landmark-icon {
+  display: block;
+  flex: none;
+  color: currentColor;
+}
+
+/* ---------- Allergen Red BLOCKED Stamp Badge ---------- */
+.allergen-blocked-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 2px solid var(--ink);
+  background: var(--chilli);
+  color: var(--paper);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.25;
+  transform: rotate(-3deg);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+.allergy-chip.blocked,
+.allergy-chip[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* ---------- Budget Plate ---------- */
+.budget-plate {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px 12px 12px;
+  border-radius: var(--r-card);
+  background: var(--cream);
+  border: 2px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.budget-plate-svg {
+  flex: none;
+  display: block;
+}
+.budget-plate-item {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tgPlateItemIn 220ms var(--ease-enter) both;
+}
+.budget-plate-meta {
+  display: grid;
+  gap: 2px;
+}
+.budget-plate-value {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.1;
+}
+.budget-plate-label {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--plum);
+}
+
+/* ---------- Food-Shaped Skeletons ---------- */
+.food-skel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+.food-skel-card {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--r-card);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  box-shadow: 5px 5px 0 var(--ink);
+}
+.food-skel-stage {
+  height: 144px;
+  border-radius: 16px;
+  border: 2px solid var(--ink);
+  background: var(--cream);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.food-skel-shimmer {
+  background: linear-gradient(108deg, #f3e0c2 22%, #ffe9b8 48%, #f3e0c2 74%);
+  background-size: 220% 100%;
+  animation: tgFoodShimmer 1.4s linear infinite;
+}
+.food-skel-shape--plate {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  display: grid;
+  place-items: center;
+}
+.food-skel-plate-ring {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  border: 2px dashed rgba(29, 11, 51, 0.35);
+}
+.food-skel-shape--bowl {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.food-skel-bowl-steam {
+  width: 34px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(29, 11, 51, 0.14);
+}
+.food-skel-bowl-rim {
+  width: 102px;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+}
+.food-skel-bowl-body {
+  width: 90px;
+  height: 46px;
+  border-radius: 8px 8px 44px 44px;
+  border: 2px solid var(--ink);
+  margin-top: -6px;
+}
+.food-skel-shape--dosa {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.food-skel-dosa-cone {
+  width: 104px;
+  height: 44px;
+  border-radius: 999px 14px 14px 999px;
+  border: 2px solid var(--ink);
+  transform: rotate(-8deg);
+}
+.food-skel-dosa-dip {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+}
+.food-skel-body {
+  display: grid;
+  gap: 10px;
+}
+.food-skel-bar {
+  border-radius: 8px;
+  border: 1.5px solid rgba(29, 11, 51, 0.18);
+}
+.food-skel-bar--title {
+  width: 72%;
+  height: 18px;
+}
+.food-skel-bar--meta {
+  width: 54%;
+  height: 14px;
+}
+.food-skel-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 2px;
+}
+.food-skel-bar--chip {
+  width: 84px;
+  height: 28px;
+  border-radius: 999px;
+}
+.food-skel-bar--price {
+  width: 56px;
+  height: 22px;
+}
+
+/* ---------- Developer Flow Diagram ---------- */
+.docs-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-btn);
+  background: var(--cream);
+  box-shadow: 3px 3px 0 var(--ink);
+  font-size: 15px;
+}
+.docs-flow-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-chip);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 1.2;
+}
+.docs-flow-node.is-genie { background: var(--violet); color: var(--paper); }
+.docs-flow-node.is-tools { background: var(--mango); color: var(--ink); }
+.docs-flow-node.is-safety { background: var(--mint); color: var(--ink); }
+.docs-flow-node.is-kitchen { background: var(--plum); color: var(--paper); }
+.docs-flow-arrow {
+  position: relative;
+  width: 30px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(29, 11, 51, 0.25);
+  overflow: hidden;
+  flex: none;
+}
+.docs-flow-pulse {
+  position: absolute;
+  inset: 0;
+  width: 14px;
+  border-radius: 999px;
+  background: var(--chilli);
+  animation: tgFlowPulse 1.6s linear infinite;
+}
+
+/* ---------- Instant Crisp Developer Tabs ---------- */
+.docs-tabs button {
+  transition: none;
+}
+.docs-tabs button:active:not(:disabled) {
+  transform: none;
+}
+.docs-tabs button.active {
+  background: var(--plum);
+  color: var(--paper);
+  border: 2px solid var(--ink);
+}
+
+/* ---------- Plum Terminal Window ---------- */
+.docs-terminal {
+  border-radius: var(--r-btn);
+  overflow: hidden;
+  background: var(--plum);
+  border: 2px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  color: var(--paper);
+}
+.docs-terminal-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: #1D0B33;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+}
+.docs-terminal-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.docs-terminal-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.docs-terminal-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+}
+.docs-terminal-dot.is-chilli { background: var(--chilli); }
+.docs-terminal-dot.is-mango { background: var(--mango); }
+.docs-terminal-dot.is-mint { background: var(--mint); }
+.docs-terminal-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: #FFF4E2;
+}
+.docs-terminal-copy {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--paper);
+  font-size: 15px;
+  font-weight: 700;
+  transition: none;
+}
+.docs-terminal-copy:hover {
+  background: var(--violet);
+  border-color: var(--paper);
+}
+.docs-terminal-copy.is-copied {
+  background: var(--mint);
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.docs-terminal-copy.is-failed {
+  background: var(--chilli);
+  border-color: var(--paper);
+  color: var(--paper);
+}
+.docs-terminal-body {
+  margin: 0;
+  padding: 16px;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #FFF4E2;
+  background: var(--plum);
+}
+
+/* ---------- Keyframes ---------- */
+@keyframes tgThaliPop {
+  from { transform: scale(0.75); }
+  to { transform: scale(1); }
+}
+@keyframes tgPlateItemIn {
+  from { opacity: 0; transform: scale(0.8); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes tgFoodShimmer {
+  from { background-position: -220% 0; }
+  to { background-position: 220% 0; }
+}
+@keyframes tgFlowPulse {
+  from { transform: translateX(-14px); }
+  to { transform: translateX(30px); }
+}
+
+/* ---------- Reduced Motion Fallback ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .thali-bowl.is-filled .thali-bowl-fill,
+  .budget-plate-item,
+  .food-skel-shimmer,
+  .docs-flow-pulse {
+    animation: none !important;
+  }
+  .food-skel-shimmer {
+    background: #f3e0c2 !important;
+  }
+  .docs-flow-pulse {
+    width: 100%;
+    transform: none !important;
+    opacity: 0.45;
+  }
+  .allergen-blocked-stamp,
+  .food-skel-dosa-cone,
+  .city-landmark-tile:hover,
+  .city-landmark-tile.active {
+    transform: none !important;
+  }
+}
