@@ -165,10 +165,12 @@ function PlacedScene() {
       <path d="M180 156 Q 320 64 470 132" fill="none" stroke="var(--mango)" strokeWidth="4" strokeDasharray="10 10" strokeLinecap="round" opacity="0.7" />
 
       {/* Paper plane */}
-      <g className="ot-anim-plane" transform="translate(160 158)">
-        <polygon points="0,12 62,0 18,34" fill="var(--paper)" stroke="var(--ink)" strokeWidth="3.5" strokeLinejoin="round" />
-        <polygon points="18,34 62,0 32,38" fill="var(--cream)" stroke="var(--ink)" strokeWidth="3.5" strokeLinejoin="round" />
-        <line x1="18" y1="34" x2="62" y2="0" stroke="var(--chilli)" strokeWidth="3" />
+      <g transform="translate(160 158)">
+        <g className="ot-anim-plane">
+          <polygon points="0,12 62,0 18,34" fill="var(--paper)" stroke="var(--ink)" strokeWidth="3.5" strokeLinejoin="round" />
+          <polygon points="18,34 62,0 32,38" fill="var(--cream)" stroke="var(--ink)" strokeWidth="3.5" strokeLinejoin="round" />
+          <line x1="18" y1="34" x2="62" y2="0" stroke="var(--chilli)" strokeWidth="3" />
+        </g>
       </g>
 
       {/* Kitchen window */}
@@ -215,11 +217,13 @@ function AcceptedScene() {
         <rect x="26" y="80" width="132" height="10" rx="5" fill="var(--plum)" opacity="0.28" />
         <rect x="26" y="102" width="144" height="10" rx="5" fill="var(--plum)" opacity="0.28" />
 
-        <g className="ot-anim-stamp" transform="translate(105 154)">
-          <rect x="-86" y="-28" width="172" height="56" rx="10" fill="var(--mint)" fillOpacity="0.22" stroke="var(--chilli)" strokeWidth="5" />
-          <text x="0" y="8" textAnchor="middle" fill="var(--chilli)" fontFamily="Bricolage Grotesque, sans-serif" fontSize="26" fontWeight="800" letterSpacing="2">
-            ACCEPTED
-          </text>
+        <g transform="translate(105 154)">
+          <g className="ot-anim-stamp">
+            <rect x="-86" y="-28" width="172" height="56" rx="10" fill="var(--mint)" fillOpacity="0.22" stroke="var(--chilli)" strokeWidth="5" />
+            <text x="0" y="8" textAnchor="middle" fill="var(--chilli)" fontFamily="Bricolage Grotesque, sans-serif" fontSize="26" fontWeight="800" letterSpacing="2">
+              ACCEPTED
+            </text>
+          </g>
         </g>
       </g>
     </svg>
@@ -279,13 +283,15 @@ function CookingVessel({ kind }) {
     );
   }
   return (
-    <g className="ot-anim-wok" transform="translate(196 156)">
-      <line x1="234" y1="22" x2="338" y2="-18" stroke="var(--saffron)" strokeWidth="10" strokeLinecap="round" />
-      <path d="M12 18 H236 C214 96, 34 96, 12 18 Z" fill="var(--ink)" stroke="var(--cream)" strokeWidth="3.5" />
-      <ellipse cx="124" cy="20" rx="108" ry="14" fill="var(--saffron)" stroke="var(--ink)" strokeWidth="3" />
-      <circle cx="90" cy="14" r="6" fill="var(--mint)" className="ot-anim-sizzle" />
-      <circle cx="146" cy="12" r="6" fill="var(--chilli)" className="ot-anim-sizzle" />
-      <circle cx="122" cy="8" r="5" fill="var(--mango)" className="ot-anim-sizzle" />
+    <g transform="translate(196 156)">
+      <g className="ot-anim-wok">
+        <line x1="234" y1="22" x2="338" y2="-18" stroke="var(--saffron)" strokeWidth="10" strokeLinecap="round" />
+        <path d="M12 18 H236 C214 96, 34 96, 12 18 Z" fill="var(--ink)" stroke="var(--cream)" strokeWidth="3.5" />
+        <ellipse cx="124" cy="20" rx="108" ry="14" fill="var(--saffron)" stroke="var(--ink)" strokeWidth="3" />
+        <circle cx="90" cy="14" r="6" fill="var(--mint)" className="ot-anim-sizzle" />
+        <circle cx="146" cy="12" r="6" fill="var(--chilli)" className="ot-anim-sizzle" />
+        <circle cx="122" cy="8" r="5" fill="var(--mango)" className="ot-anim-sizzle" />
+      </g>
     </g>
   );
 }
@@ -412,27 +418,44 @@ function OutForDeliveryScene({ cityName }) {
       <line className="ot-anim-speed" x1="170" y1="196" x2="218" y2="196" stroke="var(--cream)" strokeWidth="4" strokeLinecap="round" opacity="0.7" />
       <line className="ot-anim-speed d2" x1="140" y1="224" x2="196" y2="224" stroke="var(--mint)" strokeWidth="4" strokeLinecap="round" opacity="0.7" />
 
-      {/* Scooter rider with hot box */}
-      <g className="ot-anim-scooter" transform="translate(216 146)">
-        {/* Hot box */}
-        <rect x="18" y="34" width="58" height="48" rx="10" fill="var(--chilli)" stroke="var(--ink)" strokeWidth="4" />
-        <rect x="26" y="48" width="42" height="12" rx="4" fill="var(--mango)" />
-        {/* Rider */}
-        <circle cx="104" cy="18" r="18" fill="var(--saffron)" stroke="var(--ink)" strokeWidth="4" />
-        <path d="M98 14 Q112 10 122 18" fill="none" stroke="var(--cream)" strokeWidth="4" strokeLinecap="round" />
-        <path d="M94 36 L124 44 L132 82 L88 82 Z" fill="var(--violet)" stroke="var(--ink)" strokeWidth="4" strokeLinejoin="round" />
-        {/* Chassis */}
-        <path d="M36 98 L152 98 L168 58 L142 52 L134 86 L42 86 Z" fill="var(--cream)" stroke="var(--ink)" strokeWidth="4" strokeLinejoin="round" />
-        {/* Wheels */}
-        <g className="ot-anim-wheel" transform="translate(46 112)">
-          <circle cx="0" cy="0" r="22" fill="var(--ink)" stroke="var(--cream)" strokeWidth="4" />
-          <line x1="-14" y1="0" x2="14" y2="0" stroke="var(--mango)" strokeWidth="3" />
-          <line x1="0" y1="-14" x2="0" y2="14" stroke="var(--mango)" strokeWidth="3" />
+      {/* Exhaust puffs behind tailpipe */}
+      <g transform="translate(216 250)">
+        <g className="ot-anim-exhaust" fill="var(--cream)" opacity="0.55">
+          <circle cx="-12" cy="0" r="7" />
+          <circle cx="-26" cy="-4" r="5" />
         </g>
-        <g className="ot-anim-wheel" transform="translate(154 112)">
-          <circle cx="0" cy="0" r="22" fill="var(--ink)" stroke="var(--cream)" strokeWidth="4" />
-          <line x1="-14" y1="0" x2="14" y2="0" stroke="var(--mango)" strokeWidth="3" />
-          <line x1="0" y1="-14" x2="0" y2="14" stroke="var(--mango)" strokeWidth="3" />
+        <g className="ot-anim-exhaust d2" fill="var(--cream)" opacity="0.4">
+          <circle cx="-18" cy="4" r="6" />
+        </g>
+      </g>
+
+      {/* Scooter rider with hot box */}
+      <g transform="translate(216 146)">
+        <g className="ot-anim-scooter">
+          {/* Hot box */}
+          <rect x="18" y="34" width="58" height="48" rx="10" fill="var(--chilli)" stroke="var(--ink)" strokeWidth="4" />
+          <rect x="26" y="48" width="42" height="12" rx="4" fill="var(--mango)" />
+          {/* Rider */}
+          <circle cx="104" cy="18" r="18" fill="var(--saffron)" stroke="var(--ink)" strokeWidth="4" />
+          <path d="M98 14 Q112 10 122 18" fill="none" stroke="var(--cream)" strokeWidth="4" strokeLinecap="round" />
+          <path d="M94 36 L124 44 L132 82 L88 82 Z" fill="var(--violet)" stroke="var(--ink)" strokeWidth="4" strokeLinejoin="round" />
+          {/* Chassis */}
+          <path d="M36 98 L152 98 L168 58 L142 52 L134 86 L42 86 Z" fill="var(--cream)" stroke="var(--ink)" strokeWidth="4" strokeLinejoin="round" />
+          {/* Wheels */}
+          <g transform="translate(46 112)">
+            <g className="ot-anim-wheel">
+              <circle cx="0" cy="0" r="22" fill="var(--ink)" stroke="var(--cream)" strokeWidth="4" />
+              <line x1="-14" y1="0" x2="14" y2="0" stroke="var(--mango)" strokeWidth="3" />
+              <line x1="0" y1="-14" x2="0" y2="14" stroke="var(--mango)" strokeWidth="3" />
+            </g>
+          </g>
+          <g transform="translate(154 112)">
+            <g className="ot-anim-wheel">
+              <circle cx="0" cy="0" r="22" fill="var(--ink)" stroke="var(--cream)" strokeWidth="4" />
+              <line x1="-14" y1="0" x2="14" y2="0" stroke="var(--mango)" strokeWidth="3" />
+              <line x1="0" y1="-14" x2="0" y2="14" stroke="var(--mango)" strokeWidth="3" />
+            </g>
+          </g>
         </g>
       </g>
     </svg>
@@ -457,20 +480,27 @@ function DeliveredScene() {
         </g>
       </g>
 
-      {/* Lifting tiffin box */}
-      <g className="ot-anim-box-lift" transform="translate(268 206)">
-        <rect x="0" y="28" width="104" height="58" rx="10" fill="var(--saffron)" stroke="var(--ink)" strokeWidth="4" />
-        <rect x="-6" y="14" width="116" height="18" rx="6" fill="var(--mango)" stroke="var(--ink)" strokeWidth="4" />
-        <path d="M36 14 C36 -2, 68 -2, 68 14" fill="none" stroke="var(--ink)" strokeWidth="4" strokeLinecap="round" />
+      {/* Welcome mat in front of door */}
+      <rect x="240" y="286" width="160" height="14" rx="6" fill="var(--saffron)" stroke="var(--ink)" strokeWidth="3.5" />
+
+      {/* Smiling steam genie rising out of the tiffin box */}
+      <g transform="translate(320 132)">
+        <g className="ot-anim-genie">
+          <path d="M0 78 C-14 54, -46 38, -46 8 C-46 -28, -22 -48, 0 -48 C22 -48, 46 -28, 46 8 C46 38, 14 54, 0 78 Z" fill="var(--violet)" stroke="var(--ink)" strokeWidth="4" />
+          <circle cx="-14" cy="-10" r="5" fill="var(--paper)" />
+          <circle cx="14" cy="-10" r="5" fill="var(--paper)" />
+          <path d="M-14 10 Q0 24 14 10" fill="none" stroke="var(--mango)" strokeWidth="5" strokeLinecap="round" />
+          <circle cx="0" cy="-56" r="10" fill="var(--mint)" stroke="var(--ink)" strokeWidth="3" />
+        </g>
       </g>
 
-      {/* Smiling steam genie */}
-      <g className="ot-anim-genie" transform="translate(320 112)">
-        <path d="M0 78 C-14 54, -46 38, -46 8 C-46 -28, -22 -48, 0 -48 C22 -48, 46 -28, 46 8 C46 38, 14 54, 0 78 Z" fill="var(--violet)" stroke="var(--ink)" strokeWidth="4" />
-        <circle cx="-14" cy="-10" r="5" fill="var(--paper)" />
-        <circle cx="14" cy="-10" r="5" fill="var(--paper)" />
-        <path d="M-14 10 Q0 24 14 10" fill="none" stroke="var(--mango)" strokeWidth="5" strokeLinecap="round" />
-        <circle cx="0" cy="-56" r="10" fill="var(--mint)" stroke="var(--ink)" strokeWidth="3" />
+      {/* Tiffin box centered on welcome mat with lifting lid */}
+      <g transform="translate(268 206)">
+        <rect x="0" y="28" width="104" height="58" rx="10" fill="var(--saffron)" stroke="var(--ink)" strokeWidth="4" />
+        <g className="ot-anim-box-lift">
+          <rect x="-6" y="14" width="116" height="18" rx="6" fill="var(--mango)" stroke="var(--ink)" strokeWidth="4" />
+          <path d="M36 14 C36 -2, 68 -2, 68 14" fill="none" stroke="var(--ink)" strokeWidth="4" strokeLinecap="round" />
+        </g>
       </g>
     </svg>
   );
@@ -496,13 +526,15 @@ function CancelledScene() {
       </g>
 
       {/* Gentle shrugging genie */}
-      <g className="ot-anim-shrug" transform="translate(320 132)">
-        <path d="M-76 22 Q-52 0 -34 24" fill="none" stroke="var(--plum)" strokeWidth="10" strokeLinecap="round" />
-        <path d="M76 22 Q52 0 34 24" fill="none" stroke="var(--plum)" strokeWidth="10" strokeLinecap="round" />
-        <circle cx="0" cy="-10" r="36" fill="var(--violet)" stroke="var(--ink)" strokeWidth="4" />
-        <line x1="-14" y1="-16" x2="-8" y2="-16" stroke="var(--paper)" strokeWidth="4" strokeLinecap="round" />
-        <line x1="8" y1="-16" x2="14" y2="-16" stroke="var(--paper)" strokeWidth="4" strokeLinecap="round" />
-        <line x1="-10" y1="2" x2="10" y2="2" stroke="var(--mango)" strokeWidth="4" strokeLinecap="round" />
+      <g transform="translate(320 132)">
+        <g className="ot-anim-shrug">
+          <path d="M-76 22 Q-52 0 -34 24" fill="none" stroke="var(--plum)" strokeWidth="10" strokeLinecap="round" />
+          <path d="M76 22 Q52 0 34 24" fill="none" stroke="var(--plum)" strokeWidth="10" strokeLinecap="round" />
+          <circle cx="0" cy="-10" r="36" fill="var(--violet)" stroke="var(--ink)" strokeWidth="4" />
+          <line x1="-14" y1="-16" x2="-8" y2="-16" stroke="var(--paper)" strokeWidth="4" strokeLinecap="round" />
+          <line x1="8" y1="-16" x2="14" y2="-16" stroke="var(--paper)" strokeWidth="4" strokeLinecap="round" />
+          <line x1="-10" y1="2" x2="10" y2="2" stroke="var(--mango)" strokeWidth="4" strokeLinecap="round" />
+        </g>
       </g>
     </svg>
   );

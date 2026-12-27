@@ -61,7 +61,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .btn-primary, .cta-full { min-height: 48px; border: 2px solid var(--ink); background: var(--chilli); color: var(--paper); box-shadow: 3px 3px 0 var(--ink); font-size: 15px; }
 .btn-primary:hover:not(:disabled), .cta-full:hover:not(:disabled) { background: var(--accent-hover); }
 .btn-primary:active:not(:disabled), .cta-full:active:not(:disabled), .btn-cart:active:not(:disabled) { box-shadow: 0 0 0 var(--ink); transform: translate(3px, 3px) scale(.95); }
-.filter-bar { background: var(--cream); border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+.filter-bar { top: 0; background: var(--cream); border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
 .sort-trigger, .filter-chip { min-height: 44px; height: 44px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); font-size: 15px; font-weight: 700; }
 .filter-chip:hover { color: var(--ink); border-color: var(--ink); background: var(--mango); }
 .filter-chip.active { border-color: var(--ink); background: var(--chilli); color: var(--paper); }
@@ -95,9 +95,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .tg-sheet[aria-label="Genie chat"] .chat-input-bar { background: var(--plum); }
 .tg-sheet[aria-label="Genie chat"] .chat-input-bar input { background: var(--paper); color: var(--ink); }
 .tg-sheet[aria-label="Genie chat"] .chat-mic, .tg-sheet[aria-label="Genie chat"] .speech-row button { background: #442067; color: var(--paper); }
-.genie-fab { border: 2px solid var(--ink); background: var(--violet); color: var(--paper); box-shadow: 5px 5px 0 var(--ink); }
-.genie-fab:hover { background: var(--plum); border-color: var(--ink); }
-.genie-fab-dot { background: var(--mint); }
+.genie-fab {
+  min-height: 58px; height: 58px; padding: 0 26px; font-size: 17px; font-weight: 800; gap: 10px;
+  border: 2.5px solid var(--ink); background: var(--violet); color: var(--paper); box-shadow: 6px 6px 0 var(--ink);
+}
+.genie-fab:hover { background: var(--plum); border-color: var(--ink); transform: translate(-1px, -1px); }
+.genie-fab-dot { width: 10px; height: 10px; background: var(--mint); }
 .tg-footer { --surface: var(--plum); --text: var(--paper); --text-secondary: #F0E6F7; --text-muted: #DBC5EA; --divider: rgba(255,255,255,.25); background: var(--plum); color: var(--paper); border-top: 2px solid var(--ink); }
 .tg-footer-links a { color: var(--paper); }
 .tg-cuisines-hint { display: none; }

@@ -71,6 +71,21 @@ export function ApiMcpDocs() {
   const searchCurl = `curl -sS "${origin}/api/restaurants?cuisine=South%20Indian&veg=veg&max_price=350" \\
   -H "Authorization: Bearer <TOKEN>"`;
 
+  const claudeConfig = JSON.stringify({
+    mcpServers: {
+      'twiggy-genie': {
+        url: `${origin}/mcp`,
+        headers: { Authorization: 'Bearer <PASTE_YOUR_TOKEN_HERE>' },
+      },
+    },
+  }, null, 2);
+
+  const callToolCurl = `curl -sS -X POST "${origin}/mcp" \\
+  -H "Authorization: Bearer <TOKEN>" \\
+  -H "Content-Type: application/json" \\
+  -H "Accept: application/json, text/event-stream" \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`;
+
   async function copy(id, text) {
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
@@ -96,13 +111,13 @@ export function ApiMcpDocs() {
   return (
     <section id="docs" className="docs-section container" aria-label="API and MCP Reference">
       <details className="docs-disclosure">
-        <summary>For developers <span aria-hidden="true">↗</span></summary>
+        <summary>Connect Claude, Cursor &amp; API (MCP Guide · For developers) <span aria-hidden="true">↗</span></summary>
         <div className="docs-card">
           <div className="docs-head">
             <div>
-              <span className="wizard-kicker">Developer Reference</span>
-              <h2>Commerce API &amp; Remote MCP</h2>
-              <p className="muted-note m-0">Connect an MCP client or HTTP client to this instance.</p>
+              <span className="wizard-kicker">Plug Twiggy Genie into any AI assistant</span>
+              <h2>MCP Server &amp; Commerce REST API</h2>
+              <p className="muted-note m-0">No prior MCP experience needed — get a free token, paste the config into Claude Desktop, Cursor, or MCP Inspector, and start ordering safely.</p>
             </div>
             <div className="docs-tabs" role="tablist" aria-label="Documentation sections" onKeyDown={onTabKeyDown}>
               <button
@@ -155,8 +170,24 @@ export function ApiMcpDocs() {
 
               <TerminalSnippet
                 id="token"
-                title="1. Mint a per-user bearer token"
+                title="Step 1 · Mint a free personal bearer token (copy & run in terminal)"
                 code={tokenCurl}
+                copied={copied}
+                onCopy={copy}
+              />
+
+              <TerminalSnippet
+                id="claude-cfg"
+                title="Step 2 · Paste into Claude Desktop / Cursor MCP config (mcp.json)"
+                code={claudeConfig}
+                copied={copied}
+                onCopy={copy}
+              />
+
+              <TerminalSnippet
+                id="mcp-list"
+                title="Step 3 · Verify all 8 tools from terminal (or ask your AI to search veg dosa under ₹300)"
+                code={callToolCurl}
                 copied={copied}
                 onCopy={copy}
               />
