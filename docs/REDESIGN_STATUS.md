@@ -18,8 +18,8 @@ Branch: `feat/experience-redesign` (started from `351f2f7`). Source of truth: th
 
 | Area | State | Verification needed |
 | --- | --- | --- |
-| Phase 0: experience bugs and factual claims | Verified locally; Git checkpoint pending | Branch CI and later live redeploy |
-| Design tokens, fonts, motion, component split | Pending | Build, contrast, reduced motion, browser inspection |
+| Phase 0: experience bugs and factual claims | Verified locally; pushed as `52f3346`; branch CI #68 passed | Later live redeploy |
+| Design tokens, fonts, motion, component split | Phase 1 in progress; foundation and partial extraction pass focused gates | Full regression, contrast audit, remaining component split |
 | Header, hero, onboarding, loading | Pending | Responsive screenshots and interactions |
 | Restaurants, cart, checkout | Pending | Safe order workflow and real catalogue data |
 | Genie chat and voice | Pending | Streaming, scroll, microphone fallback, keyboard |
@@ -43,13 +43,12 @@ All 10 Phase 0 fixture captures (listing, empty results, conflict, cart review, 
 
 Four self-hosted WOFF2 subsets and their OFL licenses were retrieved from official Google Fonts and upstream license sources. The 18 existing JPEGs were also converted to WebP without replacing the originals. Measured total image bytes decreased from 1,577,901 to 880,290 (44.2% fewer bytes); visual inspection and wiring are pending.
 
-## Current assignments
+## Phase 1 checkpoint (uncommitted)
 
-- Root: integration, CSS, assets, status and release.
-- Phase 0 main fix agent: transaction recovery, SSE sequence, scroll, group selection and search composition in `main.jsx`.
-- Phase 0 tests agent: browser regressions and 390px/1440px fixture captures.
-- Independent review agent: adversarial browser tests and review record.
+The ten brief palette tokens, locally hosted Bricolage Grotesque and DM Sans, bright browsing theme, plum Genie theme, and WebP derivatives are in the working tree. Pure cart/chat/catalogue helpers and GroupPanel were extracted. Fresh 390px and 1440px landing captures are under `docs/screenshots/redesign-phase1/`. The WebP set is not yet wired into the catalogue. The broader interface redesign remains incomplete.
 
-## Next executable action
+Current local gates: `pnpm build` passed (33 Vite modules); latest full Playwright **41 passed, 3 expected skipped, 0 failed** from 44 scheduled, after the WebP and clipboard fixes; focused Phase 1 + group browser tests **10/10 passed**; server tests **22 passed, 2 PostgreSQL-dependent skipped, 0 failed**. Branch CI #68 passed for the Phase 0 commit only; it does not verify Phase 1. A mistaken `pnpm test --filter @twiggy/server` invocation failed because the filter was forwarded to Node; the corrected `pnpm --filter @twiggy/server test` passed. See `HANDOFF_TO_ANTIGRAVITY.md` for complete recovery details.
 
-Inspect refreshed group-picker screenshot, then review/stage Phase 0 files, scan for secrets, commit, push the feature branch, and inspect branch CI. Begin the component split and token migration only after the checkpoint.
+## Current assignment and next action
+
+Root owns integration, CSS, tests, documentation, and release. Specialist agents contributed Phase 0 reviews and Phase 1 extraction/assets/tests; their most recent turns reached platform limits. Run the full browser suite after the current style/component edits, inspect listing/cart/chat captures at 390px and 1440px, correct visual/behavioral defects, then checkpoint only verified Phase 1 work. Continue the remaining phases from the user UI brief and verify deployment after merge.

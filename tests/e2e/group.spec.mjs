@@ -58,6 +58,16 @@ test('host reveals a private invite and explicitly accepts a suggestion into the
   expect(calls).not.toContain('POST /api/orders');
 });
 
+test('group share does not falsely claim a copy when clipboard is unavailable', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
+  await demo(page, 'host');
+  await page.getByRole('button', { name: 'Start a group' }).click();
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  await expect(page.getByText('Clipboard unavailable. Select and copy the shareable link below.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Link copied' })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Shareable group link' })).toHaveValue(/\?group=/);
+});
+
 test('member can suggest but cannot accept or check out a group suggestion', async ({ page }) => {
   const calls = await demo(page, 'member');
   await page.getByRole('textbox', { name: 'Have an invite code?' }).fill(invite);
