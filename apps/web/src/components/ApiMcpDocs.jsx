@@ -116,7 +116,7 @@ export function ApiMcpDocs() {
           <div className="docs-head">
             <div>
               <span className="wizard-kicker">Plug Twiggy Genie into any AI assistant</span>
-              <h2>MCP Server &amp; Commerce REST API</h2>
+              <h2>Commerce API &amp; Remote MCP</h2>
               <p className="muted-note m-0">No prior MCP experience needed — get a free token, paste the config into Claude Desktop, Cursor, or MCP Inspector, and start ordering safely.</p>
             </div>
             <div className="docs-tabs" role="tablist" aria-label="Documentation sections" onKeyDown={onTabKeyDown}>
