@@ -1,0 +1,24 @@
+.tg-hero-title { max-width: 1100px; }
+.tg-hero-title .accent-word { display: inline-block; transform: rotate(-2deg); }
+.hero-example {
+  min-height: 28px; margin: 16px 0 4px; color: var(--ink);
+  font-size: 16px; font-weight: 700; text-align: center;
+}
+.hero-example strong { color: var(--plum); }
+.hero-example-caret { display: inline-block; margin-left: 1px; font-weight: 800; }
+.hero-food-pair { display: none; }
+@media (max-width: 760px) {
+  .tg-hero-title { font-size: clamp(46px, 10vw, 70px); }
+  .hero-example { font-size: 15px; padding-inline: 4px; }
+  .hero-food-pair { display: flex; justify-content: center; gap: 24px; margin: 16px 0 0; }
+  .hero-food-pair img {
+    width: 74px; height: 74px; object-fit: cover; border: 3px solid var(--ink);
+    border-radius: 50%; box-shadow: 4px 4px 0 var(--ink);
+  }
+  .hero-food-pair img:first-child { transform: rotate(-11deg); }
+  .hero-food-pair img:last-child { transform: rotate(11deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tg-hero-title .accent-word, .hero-food-pair img { transform: none; }
+  .hero-example-caret { display: none; }
+}

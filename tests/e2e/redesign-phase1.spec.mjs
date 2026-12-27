@@ -99,10 +99,32 @@ test('catalogue uses decoded local WebP images', async ({ page }) => {
   expect(response.headers()['content-type']).toContain('image/webp');
 });
 
+test('plum footer disclaimer keeps readable contrast and mobile cuisine rail has a cue', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByText('Swipe for more →')).toBeVisible();
+  const ratio = await page.evaluate(() => {
+    const disclaimer = document.querySelector('.tg-disclaimer');
+    const footer = document.querySelector('.tg-footer');
+    const channels = color => color.match(/[\d.]+/g).slice(0, 3).map(Number).map(value => {
+      const linear = value / 255;
+      return linear <= 0.04045 ? linear / 12.92 : ((linear + 0.055) / 1.055) ** 2.4;
+    });
+    const luminance = rgb => rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+    const foreground = luminance(channels(getComputedStyle(disclaimer).color));
+    const background = luminance(channels(getComputedStyle(footer).backgroundColor));
+    return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+  });
+  expect(ratio).toBeGreaterThanOrEqual(4.5);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByText('Swipe for more →')).toBeHidden();
+});
+
 test('reduced motion disables repeating UI animation', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
+  expect(await page.locator('.tg-search-bar').evaluate(element => getComputedStyle(element).animationDelay)).toBe('0s');
   const durations = await page.evaluate(() => [...document.querySelectorAll('.tg-hero *, .genie-fab *, .wizard-card *')]
     .filter(element => getComputedStyle(element).animationName !== 'none')
     .map(element => getComputedStyle(element).animationDuration));

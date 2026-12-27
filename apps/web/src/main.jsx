@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import './tokens.css';
 import './style.css';
 import './theme.css';
+import './header-nav.css';
+import './hero-phase2.css';
+import { HeroExamples } from './components/HeroExamples.jsx';
 import { OrderTrackerCard } from './components/OrderTrackerCard.jsx';
 import { TimeSuggestions } from './components/TimeSuggestions.jsx';
 import { ApiMcpDocs } from './components/ApiMcpDocs.jsx';
@@ -45,6 +48,9 @@ function App() {
   const [showWizard, setShowWizard] = useState(true);
 
   const [scrolled, setScrolled] = useState(false);
+  const [headerHidden, setHeaderHidden] = useState(false);
+  const [mobileTab, setMobileTab] = useState('home');
+  const previousScrollYRef = useRef(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCuisine, setSelectedCuisine] = useState('');
   const [sortBy, setSortBy] = useState('popularity');
@@ -85,6 +91,7 @@ function App() {
   const voiceErrorRef = useRef(false);
   const cartCloseRef = useRef(null);
   const cartTriggerRef = useRef(null);
+  const mobileCartTriggerRef = useRef(null);
   const cartPanelRef = useRef(null);
   const wizardRef = useRef(null);
   const chatScrollRef = useRef(null);
@@ -164,17 +171,24 @@ function App() {
     return () => cancelAnimationFrame(frame);
   }, [messages, busy, chatOpen]);
 
-  // Scroll glass header + subtle hero parallax
+  // The floating header yields on deliberate downward scrolling and returns as soon as the diner scrolls up.
   useEffect(() => {
     let raf = 0;
     const onScroll = () => {
       if (raf) return;
       raf = requestAnimationFrame(() => {
-        setScrolled(window.scrollY > 40);
+        const nextY = window.scrollY;
+        const change = nextY - previousScrollYRef.current;
+        setScrolled(nextY > 40);
+        if (nextY < 70 || document.activeElement?.closest('.tg-header')) setHeaderHidden(false);
+        else if (change > 7 && nextY > 160) setHeaderHidden(true);
+        else if (change < -7) setHeaderHidden(false);
+        previousScrollYRef.current = nextY;
         raf = 0;
       });
     };
     window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
     return () => { window.removeEventListener('scroll', onScroll); if (raf) cancelAnimationFrame(raf); };
   }, []);
 
@@ -344,7 +358,7 @@ function App() {
       if (e.key === 'Escape') setCartOpen(false);
     };
     window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('keydown', onKey); if (mobile) cartTriggerRef.current?.focus(); };
+    return () => { window.removeEventListener('keydown', onKey); if (mobile) mobileCartTriggerRef.current?.focus(); };
   }, [cartOpen]);
 
   // G3: Live order tracking pushed into Genie chat over SSE (/api/orders/:id/events)
@@ -751,7 +765,7 @@ function App() {
         <button type="button" className="toast-dismiss" aria-label="Dismiss notification" onClick={() => setToast(null)}>×</button>
       </div>}
 
-      <header className={`tg-header ${scrolled ? 'scrolled' : ''}`}>
+      <header className={`tg-header ${scrolled ? 'scrolled' : ''} ${headerHidden && !locationOpen ? 'is-hidden' : ''}`}>
         <div className="tg-header-inner">
           <a href="#top" className="tg-logo" aria-label="Twiggy Genie home">
             <span className="tg-logo-mark" aria-hidden="true">T</span>
@@ -787,14 +801,23 @@ function App() {
         </div>
       </header>
 
+      <nav className={`tg-mobile-nav ${chatOpen || cartOpen || authModalOpen || showConfirm || cartConflict ? 'is-obscured' : ''}`} aria-label="Mobile navigation" inert={chatOpen || cartOpen || authModalOpen || showConfirm || Boolean(cartConflict)}>
+        <a href="#top" className={mobileTab === 'home' && !chatOpen && !cartOpen && !authModalOpen ? 'active' : ''} aria-current={mobileTab === 'home' && !chatOpen && !cartOpen && !authModalOpen ? 'page' : undefined} onClick={() => { setMobileTab('home'); setHeaderHidden(false); }}><span aria-hidden="true">⌂</span>Home</a>
+        <button type="button" className={mobileTab === 'search' && !chatOpen && !cartOpen && !authModalOpen ? 'active' : ''} onClick={() => { setMobileTab('search'); document.querySelector('.tg-search-bar input')?.focus(); document.querySelector('.tg-search-bar')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}><span aria-hidden="true">⌕</span>Search</button>
+        <button type="button" className={`tg-mobile-genie ${chatOpen ? 'active' : ''}`} aria-label="Open Genie chat" onClick={() => { setMobileTab('genie'); setChatOpen(true); }}><span aria-hidden="true">✦</span>Genie</button>
+        <button ref={mobileCartTriggerRef} type="button" className={cartOpen ? 'active' : ''} aria-label={`Cart ${cartCount}`} aria-controls="mobile-cart-panel" aria-expanded={cartOpen} onClick={() => { setMobileTab('cart'); setCartOpen(true); }}><span aria-hidden="true">▣</span>Cart{cartCount > 0 && <i aria-hidden="true">{cartCount}</i>}</button>
+        <button type="button" className={authModalOpen ? 'active' : ''} onClick={() => { setMobileTab('profile'); setAuthModalOpen(true); }}><span aria-hidden="true">◉</span>{profile ? 'Profile' : 'Sign in'}</button>
+      </nav>
+
       <main id="top">
         <section className="tg-hero">
           <div className="tg-hero-inner">
             <span className="tg-kicker"><span className="tg-kicker-dot" aria-hidden="true" />Verified menus · Live MCP</span>
             <h1 className="tg-hero-title">
-              Cravings, <span className="accent-word">verified</span> &amp; delivered.
+              Craving? <span className="accent-word">Just say it.</span>
             </h1>
-            <p className="tg-hero-sub">Order in English, Hinglish, or live voice. Every dish is checked against your diet, allergies, spice preference, and budget before checkout.</p>
+            <p className="tg-hero-sub"><strong>Cravings, verified &amp; delivered.</strong> Order in English, Hinglish, or live voice. Search by spice level. Your diet, allergies, and budget are checked before simulated checkout.</p>
+            <HeroExamples />
 
             <form className="tg-search-bar" onSubmit={e => { e.preventDefault(); if (hasSession) { loadRestaurants(token); document.getElementById('listings')?.scrollIntoView({ behavior: 'smooth' }); } else { wizardRef.current?.scrollIntoView({ behavior: 'smooth' }); } }}>
               <span className="tg-search-icon" aria-hidden="true">
@@ -814,6 +837,10 @@ function App() {
               ))}
             </div>
             <p className="tg-cuisines-hint" aria-hidden="true">Swipe for more →</p>
+            <div className="hero-food-pair" aria-hidden="true">
+              <img src="/images/dosa.webp" alt="" width="74" height="74" loading="lazy" />
+              <img src="/images/biryani.webp" alt="" width="74" height="74" loading="lazy" />
+            </div>
 
             <div className="tg-stats">
               <span><strong>Verified kitchens</strong> across {CITIES.length} cities</span>

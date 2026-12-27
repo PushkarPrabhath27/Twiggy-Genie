@@ -68,6 +68,25 @@ test('group share does not falsely claim a copy when clipboard is unavailable', 
   await expect(page.getByRole('textbox', { name: 'Shareable group link' })).toHaveValue(/\?group=/);
 });
 
+test('mobile group share traps focus and hides navigation until closing', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await demo(page, 'host');
+  await page.getByRole('button', { name: 'Start a group' }).click();
+  const trigger = page.getByRole('button', { name: 'Share group link' });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Share group order link' });
+  await expect(dialog).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Mobile navigation' })).toBeHidden();
+  const close = dialog.getByRole('button', { name: 'Close share dialog' });
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  expect(await dialog.evaluate(element => element.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(page.getByRole('navigation', { name: 'Mobile navigation' })).toBeVisible();
+});
+
 test('member can suggest but cannot accept or check out a group suggestion', async ({ page }) => {
   const calls = await demo(page, 'member');
   await page.getByRole('textbox', { name: 'Have an invite code?' }).fill(invite);

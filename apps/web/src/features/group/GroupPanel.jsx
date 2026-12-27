@@ -17,6 +17,28 @@ export function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteCon
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const autoJoinedRef = useRef('');
+  const shareTriggerRef = useRef(null);
+  const shareModalRef = useRef(null);
+  useEffect(() => {
+    if (!shareModalOpen) return;
+    const trigger = shareTriggerRef.current;
+    const frame = requestAnimationFrame(() => shareModalRef.current?.querySelector('button')?.focus());
+    const onKeyDown = event => {
+      if (event.key === 'Escape') { event.preventDefault(); setShareModalOpen(false); return; }
+      if (event.key !== 'Tab') return;
+      const controls = [...(shareModalRef.current?.querySelectorAll('button:not([disabled]), input:not([disabled]), a[href]') ?? [])];
+      if (!controls.length) return;
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (event.shiftKey && (document.activeElement === first || !shareModalRef.current?.contains(document.activeElement))) {
+        event.preventDefault(); last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !shareModalRef.current?.contains(document.activeElement))) {
+        event.preventDefault(); first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => { cancelAnimationFrame(frame); document.removeEventListener('keydown', onKeyDown); trigger?.focus(); };
+  }, [shareModalOpen]);
   async function run(action) {
     setBusy(true); setError(''); setNotice('');
     try { await action(); } catch (e) { setError(e.message); } finally { setBusy(false); }
@@ -90,14 +112,14 @@ export function GroupPanel({ api, onCartChanged, pendingInvite = '', onInviteCon
             {group.role === 'host' && invite && group.status === 'open' && (
               <div>
                 <div className="action-row">
-                  <button type="button" onClick={() => setShareModalOpen(true)}>Share group link</button>
+                  <button ref={shareTriggerRef} type="button" onClick={() => setShareModalOpen(true)}>Share group link</button>
                   <button type="button" onClick={copyShareLink}>{copiedLink ? 'Link copied ✓' : 'Copy link'}</button>
                   <button type="button" onClick={() => setShowInvite(v => !v)} aria-expanded={showInvite}>{showInvite ? 'Hide invite code' : 'Show invite code'}</button>
                 </div>
                 {shareModalOpen && (
                   <>
                     <button type="button" className="sheet-backdrop" aria-label="Close share dialog" onClick={() => setShareModalOpen(false)} />
-                    <div className="modal-dialog modal-sm" role="dialog" aria-modal="true" aria-label="Share group order link">
+                    <div ref={shareModalRef} className="modal-dialog modal-sm" role="dialog" aria-modal="true" aria-label="Share group order link">
                       <div className="tg-sheet-head">
                         <div><h3>Share group link</h3><small>Friends join with their own safety profile</small></div>
                         <button type="button" className="icon-close" aria-label="Close share dialog" onClick={() => setShareModalOpen(false)}>×</button>
