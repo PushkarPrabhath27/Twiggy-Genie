@@ -5,11 +5,18 @@ import './style.css';
 import './theme.css';
 import './header-nav.css';
 import './hero-phase2.css';
+import './voice-genie.css';
+import './onboarding-polish.css';
 import { HeroExamples } from './components/HeroExamples.jsx';
 import { OrderTrackerCard } from './components/OrderTrackerCard.jsx';
 import { TimeSuggestions } from './components/TimeSuggestions.jsx';
 import { ApiMcpDocs } from './components/ApiMcpDocs.jsx';
 import { AuthProfileModal } from './components/AuthProfileModal.jsx';
+import { GenieMascot } from './components/GenieMascot.jsx';
+import { LampLogo } from './components/LampLogo.jsx';
+import { VoiceOrb } from './components/VoiceOrb.jsx';
+import { ThaliProgress, CityLandmarkIcon, BudgetPlate } from './components/OnboardingArt.jsx';
+import { FoodSkeletonGrid } from './components/FoodSkeletons.jsx';
 
 import { CITIES, SORT_OPTIONS, CUISINES, DIET_OPTIONS, ALLERGY_OPTIONS, getFoodImage, assignUniqueRestaurantImages } from './lib/catalogue.js';
 import { readChatStream, formatGenieReply } from './lib/chat-stream.js';
@@ -768,7 +775,7 @@ function App() {
       <header className={`tg-header ${scrolled ? 'scrolled' : ''} ${headerHidden && !locationOpen ? 'is-hidden' : ''}`}>
         <div className="tg-header-inner">
           <a href="#top" className="tg-logo" aria-label="Twiggy Genie home">
-            <span className="tg-logo-mark" aria-hidden="true">T</span>
+            <LampLogo size={30} />
             <span>twiggy</span>{' '}
             <span className="accent-word">genie</span>
           </a>
@@ -861,6 +868,7 @@ function App() {
                 {profile && <button type="button" className="icon-close" aria-label="Close profile editor" onClick={() => setShowWizard(false)}>×</button>}
               </div>
 
+              <ThaliProgress step={step} />
               <div className="wizard-steps" aria-label={`Step ${step} of 3`}>
                 <span className={`wizard-step-dot ${step === 1 ? 'active' : step > 1 ? 'done' : ''}`}><i>1</i>City</span>
                 <span className="wizard-track"><span className="wizard-fill" style={{ width: step >= 2 ? '100%' : '0%' }} /></span>
@@ -883,7 +891,8 @@ function App() {
                     </label>
                     <div className="city-pills" role="group" aria-label="Available cities">
                       {CITIES.map(c => (
-                        <button key={c} type="button" className={`sel-chip ${form.city === c ? 'active' : ''}`} onClick={() => { setForm({ ...form, city: c }); setStepError(''); }}>
+                        <button key={c} type="button" className={`sel-chip city-landmark-tile ${form.city === c ? 'active' : ''}`} onClick={() => { setForm({ ...form, city: c }); setStepError(''); }}>
+                          <CityLandmarkIcon city={c} />
                           <span>{c}</span>
                         </button>
                       ))}
@@ -911,9 +920,10 @@ function App() {
                         {ALLERGY_OPTIONS.map(a => {
                           const on = form.allergens.includes(a);
                           return (
-                            <button key={a} type="button" className={`sel-chip ${on ? 'active' : ''}`} onClick={() => setForm({ ...form, allergens: on ? form.allergens.filter(x => x !== a) : [...form.allergens, a] })}>
+                            <button key={a} type="button" className={`sel-chip allergy-chip ${on ? 'active blocked' : ''}`} onClick={() => setForm({ ...form, allergens: on ? form.allergens.filter(x => x !== a) : [...form.allergens, a] })}>
                               {on && <span className="pop-check" aria-hidden="true">✓</span>}
                               <span>{a[0].toUpperCase() + a.slice(1)}</span>
+                              {on && <span className="allergen-blocked-stamp" aria-hidden="true">Blocked</span>}
                             </button>
                           );
                         })}
@@ -925,6 +935,7 @@ function App() {
                 {step === 3 && (
                   <div className="step-stack">
                     <span className="label-block">Max budget</span>
+                    <BudgetPlate budget={form.budget} />
                     <div className="slider-wrap">
                       <span className="slider-bubble" style={{ left: `${sliderPct}%` }}>₹{form.budget}</span>
                       <label htmlFor="wizard-budget" className="sr-only">Budget in rupees</label>
@@ -1048,7 +1059,7 @@ function App() {
             </div>
 
             {loadingList ? (
-              <div className="rest-grid">{[1, 2, 3, 4].map(n => <div className="skel-card" key={n}><div className="skel-block skel-img" /><div className="skel-block skel-line" /><div className="skel-block skel-line short" /></div>)}</div>
+              <FoodSkeletonGrid count={4} />
             ) : displayedRestaurants.length > 0 ? (
               <div className="rest-grid">
                 {displayedRestaurants.map((r, idx) => {
@@ -1152,7 +1163,7 @@ function App() {
 
       <footer className="tg-footer">
         <div className="tg-footer-inner">
-          <div className="tg-logo"><span className="tg-logo-mark" aria-hidden="true">T</span><span>twiggy</span>{' '}<span className="accent-word">genie</span></div>
+          <div className="tg-logo"><LampLogo size={28} /><span>twiggy</span>{' '}<span className="accent-word">genie</span></div>
           <nav className="tg-footer-links" aria-label="Footer">
             <a href="#top">Home</a>
             <a href="#listings">Restaurants</a>
@@ -1175,7 +1186,10 @@ function App() {
           <button type="button" className="sheet-backdrop" aria-label="Close Genie chat" onClick={() => setChatOpen(false)} />
           <aside className="tg-sheet" role="dialog" aria-modal="true" aria-label="Genie chat">
             <div className="tg-sheet-head">
-              <div className="genie-avatar" aria-hidden="true">G<span className="genie-online" /></div>
+              <div className="genie-avatar-wrap" aria-hidden="true">
+                <GenieMascot state={voiceStatus === 'listening' ? 'listening' : speaking ? 'speaking' : busy ? 'thinking' : 'idle'} size={42} />
+                <span className="genie-online" />
+              </div>
               <div><h3>Genie</h3><small>English · Hinglish · Voice</small></div>
               <button type="button" className="icon-close" aria-label="Close Genie chat" onClick={() => setChatOpen(false)}>×</button>
             </div>
@@ -1187,7 +1201,7 @@ function App() {
             }}>
               {messages.filter(m => m.role === 'user' || m.text || m.results).map((m, i) => (
                 <div key={i} className={`chat-msg ${m.role}`}>
-                  {m.role === 'assistant' && <span className="chat-mini-avatar" aria-hidden="true">G</span>}
+                  {m.role === 'assistant' && <span className="chat-mini-mascot" aria-hidden="true"><GenieMascot state={m.error ? 'sorry' : m.orderEvent?.status === 'DELIVERED' ? 'happy' : 'idle'} size={28} /></span>}
                   <div className="chat-bubble">
                     <div>{m.text || m.statusNote}</div>
                     {(m.toolTrace?.length > 0 || m.toolSequence?.length > 0) && (
@@ -1238,15 +1252,14 @@ function App() {
                   </div>
                 </div>
               ))}
-              {order?.order_id && (chatTrackedOrderId === order.order_id || messages.some(m => m.orderId === order.order_id)) && <div className="chat-live-tracker"><OrderTrackerCard order={order} compact /><button type="button" className="btn-ghost" onClick={() => setShowConfirm(true)}>Open full tracking</button></div>}
-              {busy && <div className="chat-msg assistant"><span className="chat-mini-avatar" aria-hidden="true">G</span><div className="chat-bubble"><span className="typing-dots"><i /><i /><i /></span></div></div>}
+              {order?.order_id && (chatTrackedOrderId === order.order_id || messages.some(m => m.orderId === order.order_id)) && <div className="chat-live-tracker"><OrderTrackerCard order={order} compact city={profile?.city || form.city} items={order.lines || []} onMinimize={() => setShowConfirm(false)} /><button type="button" className="btn-ghost" onClick={() => setShowConfirm(true)}>Open full tracking</button></div>}
+              {busy && <div className="chat-msg assistant"><span className="chat-mini-mascot" aria-hidden="true"><GenieMascot state="thinking" size={30} /></span><div className="chat-bubble"><span className="typing-dots"><i /><i /><i /></span></div></div>}
             </div>
             {newReply && <button type="button" className="chat-new-reply" onClick={() => scrollChatToLatest('smooth')}>New reply ↓</button>}
 
             {voiceStatus === 'listening' && (
               <div className="voice-wave-box" aria-live="polite">
-                <div className="voice-wave" aria-hidden="true"><span /><span /><span /><span /><span /></div>
-                <small>{text || 'Listening… speak naturally, tap Stop when done.'}</small>
+                <VoiceOrb active={true} speaking={speaking} transcript={voiceFinalRef.current} interimText={text} />
               </div>
             )}
 
@@ -1361,7 +1374,13 @@ function App() {
         <div className="confirm-overlay" role="dialog" aria-modal="true" aria-label="Order confirmed">
           <div className="confirm-card confirm-card-wide">
             <h2>{order.status === 'DELIVERED' ? 'Order delivered!' : order.status === 'CANCELLED' ? 'Order cancelled' : 'Live order tracking'}</h2>
-            <OrderTrackerCard order={order} />
+            <OrderTrackerCard
+              order={order}
+              city={profile?.city || form.city}
+              items={order.lines || []}
+              onMinimize={() => setShowConfirm(false)}
+              onReorder={() => { setShowConfirm(false); sendChat('order my usual'); }}
+            />
             <p className="txt-muted-xs mt-8">Status: <strong>{order.status}</strong> · Reference {order.order_id}</p>
             <p className="txt-muted-xs mt-4">Simulated order — no payment or delivery.</p>
             <div className="confirm-actions">
